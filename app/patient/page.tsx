@@ -46,10 +46,12 @@ type Tab = "today" | "log" | "ask";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** تفريغ الصوت عبر /api/transcribe. يعيد null عند الفشل أو عند fallback فيعمل التعرف في المتصفح */
-async function transcribeAudio(blob: Blob, mime: string): Promise<string | null> {
+async function transcribeAudio(blob: Blob, mime: string, lang: Lang): Promise<string | null> {
   const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "webm";
   const form = new FormData();
   form.append("audio", new File([blob], `note.${ext}`, { type: mime }));
+  // تلميح اللغة حسب لغة الواجهة لتقليل أخطاء الحروف العربية
+  form.append("lang", lang);
   try {
     const res = await fetch("/api/transcribe", { method: "POST", body: form });
     const d = await res.json().catch(() => ({}));
@@ -207,6 +209,109 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
+type ResultVia = "groq" | "browser" | "typed";
+type ResultItem = {
+  id: string;
+  type: "entry" | "transaction";
+  kind: string;
+  text: string | null;
+  amount: number | null;
+  currency: string | null;
+  category: string | null;
+  person: string | null;
+  timing: string | null;
+};
+type SaveResult = { text: string; items: ResultItem[]; via: ResultVia };
+
+/** بطاقة النتيجة بعد الحفظ: النص المعتمد، والتصنيف، والتفاصيل، مع تصحيح سريع أو حذف */
+function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDismiss: () => void; onSaved: () => void }) {
+  const { tt, fmt } = useT();
+  const [items, setItems] = useState(result.items);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    setItems(result.items);
+  }, [result]);
+
+  const viaLabel = result.via === "groq" ? tt("viaGroq") : result.via === "browser" ? tt("viaBrowser") : tt("viaTyped");
+  const urlOf = (it: ResultItem) => (it.type === "entry" ? `/api/patient/entries/${it.id}` : `/api/patient/transactions/${it.id}`);
+
+  function labelOf(it: ResultItem) {
+    if (it.type === "entry") return it.kind === "task" ? tt("task") : tt("note");
+    return it.kind === "expense" ? tt("expense") : tt("incomeLabel");
+  }
+
+  function toggleLabelOf(it: ResultItem) {
+    if (it.type === "transaction") return tt("switchType");
+    return it.kind === "task" ? tt("toNote") : tt("toTask");
+  }
+
+  function detailOf(it: ResultItem) {
+    if (it.type === "entry") return [it.person, it.timing].filter(Boolean).join(" · ");
+    const amount = it.amount !== null ? `${fmt(it.amount)}${it.currency ? ` ${it.currency}` : ""}` : "";
+    return [amount, it.category].filter(Boolean).join(" · ");
+  }
+
+  async function toggleKind(it: ResultItem) {
+    const next =
+      it.type === "entry"
+        ? it.kind === "task" ? "note" : "task"
+        : it.kind === "expense" ? "income" : "expense";
+    setErr(null);
+    const res = await fetch(urlOf(it), { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ kind: next }) });
+    if (!res.ok) {
+      setErr(tt("saveFailed"));
+      return;
+    }
+    setItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, kind: next } : x)));
+    onSaved();
+  }
+
+  async function remove(it: ResultItem) {
+    setErr(null);
+    const res = await fetch(urlOf(it), { method: "DELETE" });
+    if (!res.ok) {
+      setErr(tt("saveFailed"));
+      return;
+    }
+    setItems((prev) => prev.filter((x) => x.id !== it.id));
+    onSaved();
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-sage-200 bg-sage-50/50 p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-sm font-medium text-sage-700">{tt("savedResult")}</p>
+          <p className="text-xs text-stone-500">{viaLabel}</p>
+        </div>
+        <button className="text-xs text-stone-500 hover:text-ink" onClick={onDismiss}>
+          {tt("dismiss")}
+        </button>
+      </div>
+      <p className="rounded-lg bg-white px-3 py-2 text-sm text-ink">
+        <span className="text-xs text-stone-500">{tt("finalText")}: </span>
+        {result.text}
+      </p>
+      <ul className="space-y-2">
+        {items.map((it) => (
+          <li key={it.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+            <span className="rounded-full bg-sage-100 px-2 py-0.5 text-xs text-sage-700">{labelOf(it)}</span>
+            <span className="min-w-0 flex-1 text-stone-700">{it.text}</span>
+            {detailOf(it) && <span className="text-xs text-stone-500">{detailOf(it)}</span>}
+            <button onClick={() => toggleKind(it)} className="text-xs text-sage-700 underline underline-offset-2">
+              {toggleLabelOf(it)}
+            </button>
+            <button onClick={() => remove(it)} className="text-xs text-rose-700 underline underline-offset-2">
+              {tt("deleteItem")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {err && <p className="text-xs text-rose-700">{err}</p>}
+    </div>
+  );
+}
+
 function SmartInput({ onSaved }: { onSaved: () => void }) {
   const { lang, tt } = useT();
   const [text, setText] = useState("");
@@ -218,69 +323,77 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
   const fallbackRef = useRef("");    // نص Web Speech للتسجيل الحالي (احتياط صامت، لا يُعرض أثناء الكلام)
   const [transcribing, setTranscribing] = useState(false);
+  const [sttVia, setSttVia] = useState<ResultVia | null>(null);
+  const [result, setResult] = useState<SaveResult | null>(null);
   useEffect(() => {
     textRef.current = text;
   }, [text]);
 
-  // بعد إيقاف التسجيل: نفرّغ الصوت. إن عاد نص نرسله مباشرة إلى Claude، وإلا يبقى نص المتصفح في الحقل
+  // بعد إيقاف التسجيل: نفرّغ الصوت بلغة الواجهة. إن عاد نص من Groq نرسله مباشرة إلى Claude،
+  // وإن رجع الاحتياط ينقل نص المتصفح إلى الحقل ليعدّله المستخدم ويرسله يدوياً
   async function handleRecording(blob: Blob, mime: string) {
     setAudio({ blob, mime });
+    setSttVia(null);
     setTranscribing(true);
     try {
-      const groq = await transcribeAudio(blob, mime);
+      const groq = await transcribeAudio(blob, mime, lang);
       if (groq) {
-        // النص الدقيق من Groq مع ما كُتب يدوياً قبل التسجيل، ثم إرسال مباشر
         const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
         setText(merged);
         setSource("voice");
-        await send(merged, "voice", { blob, mime });
+        setSttVia("groq");
+        await send(merged, "voice", { blob, mime }, "groq");
       } else {
-        // احتياط: نقل نص المتصفح إلى الحقل ليعدّله المستخدم ويرسله يدوياً
         const fallback = [baseRef.current.trim(), fallbackRef.current.trim()].filter(Boolean).join(" ");
         setText(fallback);
         setSource("voice");
+        setSttVia("browser");
       }
     } finally {
       setTranscribing(false);
     }
   }
 
-  async function send(text: string, source: "text" | "voice", audio: { blob: Blob; mime: string } | null) {
+  // الإرسال: الزر يعود لحالته دائماً (نجاح أو فشل أو انقطاع)
+  async function send(value: string, src: "text" | "voice", rec: { blob: Blob; mime: string } | null, via: ResultVia) {
     setBusy(true);
     setMsg(null);
-    let res: Response;
-    if (audio) {
-      const form = new FormData();
-      form.append("text", text);
-      form.append("source", source);
-      const ext = audio.mime.includes("ogg") ? "ogg" : audio.mime.includes("mp4") ? "m4a" : "webm";
-      form.append("audio", new File([audio.blob], `note.${ext}`, { type: audio.mime }));
-      res = await fetch("/api/patient/capture", { method: "POST", body: form });
-    } else {
-      res = await fetch("/api/patient/capture", {
-        method: "POST",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ text, source }),
-      });
-    }
-    setBusy(false);
-
-    if (!res.ok) {
+    try {
+      let res: Response;
+      if (rec) {
+        const form = new FormData();
+        form.append("text", value);
+        form.append("source", src);
+        const ext = rec.mime.includes("ogg") ? "ogg" : rec.mime.includes("mp4") ? "m4a" : "webm";
+        form.append("audio", new File([rec.blob], `note.${ext}`, { type: rec.mime }));
+        res = await fetch("/api/patient/capture", { method: "POST", body: form });
+      } else {
+        res = await fetch("/api/patient/capture", {
+          method: "POST",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ text: value, source: src }),
+        });
+      }
       const d = await res.json().catch(() => ({}));
-      setMsg({ ok: false, text: errText(lang, d.error, "saveFailed") });
-      return;
+      if (!res.ok) {
+        setMsg({ ok: false, text: errText(lang, d.error, "saveFailed") });
+        return;
+      }
+      setResult({ text: d.result?.text ?? value, items: d.result?.items ?? [], via });
+      setText("");
+      setSource("text");
+      setAudio(null);
+      setSttVia(null);
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: tt("saveFailed") });
+    } finally {
+      setBusy(false);
     }
-    const d = await res.json();
-    const parts = (d.created as { label: string }[]).map((c) => c.label);
-    setMsg({ ok: true, text: `${tt("savedPrefix")}${parts.join(" + ")}` });
-    setText("");
-    setSource("text");
-    setAudio(null);
-    onSaved();
   }
 
   function submit() {
-    return send(text, source, audio);
+    return send(text, source, audio, audio ? sttVia ?? "browser" : "typed");
   }
 
   const canSend = !busy && !transcribing && (text.trim().length >= 2 || !!audio);
@@ -306,6 +419,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         />
       </div>
       {audio && <p className="text-sm text-sage-700">{tt("audioAttached")}</p>}
+      {sttVia === "browser" && <p className="text-xs text-amber-700">{tt("viaBrowser")}</p>}
       {transcribing && <p className="animate-pulse text-sm text-sage-700">{tt("transcribing")}</p>}
       <div className="flex gap-2">
         <input
@@ -325,6 +439,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         </button>
       </div>
       {msg && <p className={`text-sm ${msg.ok ? "text-sage-700" : "text-rose-700"}`}>{msg.text}</p>}
+      {result && <ResultCard result={result} onDismiss={() => setResult(null)} onSaved={onSaved} />}
     </section>
   );
 }

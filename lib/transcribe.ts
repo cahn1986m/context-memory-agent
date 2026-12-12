@@ -3,6 +3,10 @@
 
 const URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 export const WHISPER_MODEL = "whisper-large-v3-turbo";
+const PROMPTS = {
+  ar: "مصاريف، مهام، ملاحظات يومية، أرقام، درهم، ريال.",
+  en: "Daily expenses, tasks, notes, numbers, AED, SAR.",
+} as const;
 const TIMEOUT_MS = 20000;
 const MAX_TEXT = 2000;
 
@@ -17,6 +21,8 @@ export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null):
   form.append("response_format", "json");
   form.append("temperature", "0");
   if (lang) form.append("language", lang);
+  // تلميح قصير يساعد Whisper على الكلمات والأرقام المتوقعة في هذا التطبيق
+  form.append("prompt", PROMPTS[lang ?? "en"]);
 
   try {
     const res = await fetch(URL, {

@@ -87,6 +87,18 @@ export async function POST(req: NextRequest) {
 
   const day = dayIndexOf(cycle.startedAt);
   const created: { type: "transaction" | "entry"; id: string; label: string }[] = [];
+  // تفاصيل ما حُفظ لعرضها في بطاقة النتيجة
+  const items: {
+    id: string;
+    type: "transaction" | "entry";
+    kind: string;
+    text: string | null;
+    amount: number | null;
+    currency: string | null;
+    category: string | null;
+    person: string | null;
+    timing: string | null;
+  }[] = [];
 
   // التسجيل الصوتي يحتاج ملاحظة يُربط بها: إن لم تكن هناك مهمة أو ملاحظة نُنشئ واحدة بالجملة المصحّحة
   if (audio && plan.entries.length === 0) {
@@ -109,6 +121,17 @@ export async function POST(req: NextRequest) {
     });
     entryIds.push(row.id);
     created.push({ type: "entry", id: row.id, label: e.kind === "task" ? "Task" : "Note" });
+    items.push({
+      id: row.id,
+      type: "entry",
+      kind: e.kind,
+      text: e.text,
+      amount: null,
+      currency: null,
+      category: null,
+      person: e.person,
+      timing: e.timing,
+    });
   }
 
   if (audio && entryIds[0]) {
@@ -131,6 +154,17 @@ export async function POST(req: NextRequest) {
         note: t.note,
       },
     });
+    items.push({
+      id: row.id,
+      type: "transaction",
+      kind: t.kind,
+      text: t.note,
+      amount: t.amount,
+      currency: t.currency,
+      category: t.category,
+      person: null,
+      timing: null,
+    });
     created.push({
       type: "transaction",
       id: row.id,
@@ -138,5 +172,5 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ ok: true, created });
+  return NextResponse.json({ ok: true, created, result: { text: corrected, items } });
 }
