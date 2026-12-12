@@ -1,0 +1,174 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { buildReport, type GroupRow, type Report } from "@/lib/analytics";
+import { PrintButton } from "@/components/PrintButton";
+import { LangToggle } from "@/components/LangToggle";
+import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
+
+export const dynamic = "force-dynamic";
+
+const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}%`);
+const num = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
+
+type TT = (k: Key, v?: Record<string, string | number>) => string;
+
+/** شريط أفقي نسبته من 0 إلى 1 */
+function Bar({ label, value }: { label: string; value: number | null }) {
+  const w = value === null ? 0 : Math.max(0, Math.min(100, value * 100));
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="text-ink">{label}</span>
+        <span className="font-semibold text-ink">{pct(value)}</span>
+      </div>
+      <div className="h-3 w-full overflow-hidden rounded-full bg-stone-100">
+        <div className="h-full rounded-full bg-sage-500" style={{ width: `${w}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="card space-y-4 print:break-inside-avoid">
+      <h2 className="font-medium text-sage-700">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-stone-50 px-4 py-3">
+      <p className="text-xs text-stone-500">{label}</p>
+      <p className="mt-1 text-lg font-semibold text-ink">{value}</p>
+    </div>
+  );
+}
+
+function GroupTable({ rows, labels, tt }: { rows: GroupRow[]; labels: Record<number, string>; tt: TT }) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-stone-200 text-xs text-stone-500">
+          <th className="py-2 text-start font-normal">{tt("colGroup")}</th>
+          <th className="py-2 text-center font-normal">{tt("colDays")}</th>
+          <th className="py-2 text-center font-normal">{tt("colItemsDay")}</th>
+          <th className="py-2 text-center font-normal">{tt("colCompletion")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className="border-b border-stone-100">
+            <td className="py-2 text-start">{labels[r.key]}</td>
+            <td className="py-2 text-center">{r.days}</td>
+            <td className="py-2 text-center">{num(r.itemsPerDay)}</td>
+            <td className="py-2 text-center">{pct(r.completion)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export default async function ReportPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ code: string }>;
+  searchParams: Promise<{ lang?: string }>;
+}) {
+  const { code: rawCode } = await params;
+  const { lang: rawLang } = await searchParams;
+  const lang: Lang = parseLang(rawLang);
+  const tt: TT = (k, v) => t(lang, k, v);
+  const code = decodeURIComponent(rawCode).toUpperCase();
+
+  // نقرأ النصوص والمبالغ للحساب فقط، ولا نعرضها أبداً في التقرير
+  const cycle = await prisma.cycle.findUnique({
+    where: { code },
+    include: {
+      checkIns: { select: { dayIndex: true, sleep: true, pressure: true } },
+      entries: { select: { dayIndex: true, text: true, kind: true, done: true, createdAt: true } },
+      transactions: { select: { dayIndex: true, kind: true } },
+    },
+  });
+  if (!cycle) notFound();
+
+  const r: Report = buildReport(cycle);
+  const sleepLabels = { 3: tt("sleepGood"), 2: tt("sleepFair"), 1: tt("sleepPoor") };
+  const pressureLabels = { 1: tt("pressureLow"), 2: tt("pressureMedium"), 3: tt("pressureHigh") };
+  const locale = lang === "ar" ? "ar" : "en-US";
+
+  return (
+    <main className="space-y-6" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
+      <header className="space-y-2">
+        <div className="flex items-center justify-between gap-2 print:hidden">
+          <Link href={`/doctor?lang=${lang}`} className="text-sm text-stone-500 underline underline-offset-4">
+            {tt("backToDoctor")}
+          </Link>
+          <div className="flex items-center gap-2">
+            <LangToggle lang={lang} />
+            <PrintButton label={tt("printPdf")} />
+          </div>
+        </div>
+        <h1 className="text-2xl font-semibold text-sage-700">{tt("reportTitle")}</h1>
+        <p className="text-sm text-stone-500">
+          <span dir="ltr" className="font-mono">{cycle.code}</span> ·{" "}
+          {cycle.status === "active" ? tt("interim") : tt("cycleClosed")}
+          {cycle.reportSentAt &&
+            ` · ${tt("sentOn", { date: cycle.reportSentAt.toLocaleDateString(locale) })}`}
+        </p>
+        <p className="text-xs text-stone-500">{tt("reportScope")}</p>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label={tt("statDaysLogged")} value={`${r.checkInDays} / 30`} />
+        <Stat label={tt("statActiveDays")} value={`${r.activeDays} / 30`} />
+        <Stat label={tt("statItemsPerDay")} value={num(r.itemsPerActiveDay)} />
+        <Stat label={tt("statItemsTotal")} value={String(r.itemsTotal)} />
+      </div>
+
+      <Card title={tt("s1")}>
+        <Bar label={tt("statActiveDays")} value={r.checkInDays ? r.activeDays / 30 : null} />
+        <p className="text-xs text-stone-500">{tt("s1Note")}</p>
+      </Card>
+
+      <Card title={tt("s2")}>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label={tt("tasksLogged")} value={String(r.tasks.total)} />
+          <Stat label={tt("tasksDoneStat")} value={String(r.tasks.done)} />
+        </div>
+        <Bar label={tt("taskRate")} value={r.tasks.rate} />
+      </Card>
+
+      <Card title={tt("s3")}>
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label={tt("expenseCount")} value={String(r.finance.expenseCount)} />
+          <Stat label={tt("incomeCount")} value={String(r.finance.incomeCount)} />
+          <Stat label={tt("financeDays")} value={String(r.finance.activeDays)} />
+        </div>
+        <p className="text-xs text-stone-500">{tt("s3Note")}</p>
+      </Card>
+
+      <Card title={tt("s4")}>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label={tt("repeatedRate")} value={pct(r.repetition.rate)} />
+          <Stat label={tt("repeatedOf")} value={`${r.repetition.repeated} / ${r.repetition.compared}`} />
+        </div>
+        <p className="text-xs text-stone-500">{tt("s4Note")}</p>
+      </Card>
+
+      <Card title={tt("s5")}>
+        <GroupTable rows={r.bySleep} labels={sleepLabels} tt={tt} />
+        <GroupTable rows={r.byPressure} labels={pressureLabels} tt={tt} />
+        <p className="text-xs text-stone-500">{tt("s5Note")}</p>
+      </Card>
+
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900 print:break-inside-avoid">
+        {tt("disclaimer")}
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,84 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"] // Vercel
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// دورة متابعة لمدة 30 يوماً، يولّدها الطبيب ويُعطى المريض كودها
+model Cycle {
+  id           String    @id @default(cuid())
+  code         String    @unique
+  status       String    @default("active") // active | closed
+  isDemo       Boolean   @default(false)   // دورات الديمو فقط تُحذف عند إعادة الضبط
+  startedAt    DateTime  @default(now())
+  endsAt       DateTime
+  closedAt     DateTime?
+  reportSentAt DateTime?
+  consentAt    DateTime? // وقت قبول المريض شاشة الترحيب
+  createdAt    DateTime  @default(now())
+
+  checkIns     CheckIn[]
+  entries      Entry[]
+  transactions Transaction[]
+}
+
+// تسجيل يومي: النوم وضغط العمل (قيم رقمية بسيطة)
+model CheckIn {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  dayIndex  Int
+  sleep     Int      // 1 poor، 2 fair، 3 good
+  pressure  Int      // 1 low، 2 medium، 3 high
+  createdAt DateTime @default(now())
+
+  @@unique([cycleId, dayIndex])
+}
+
+// ملاحظة أو مهمة. التسجيل الصوتي (إن وُجد) يُخزَّن في AudioClip
+model Entry {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  dayIndex  Int
+  text      String
+  source    String   @default("text") // voice | text
+  kind      String   @default("note") // note | task
+  done      Boolean  @default(false)  // للمهام: هل أُنجزت
+  task      String?
+  person    String?
+  timing    String?
+  audioMime String?  // موجود فقط إذا كان للملاحظة تسجيل صوتي
+  createdAt DateTime @default(now())
+
+  audio        AudioClip?
+  transactions Transaction[]
+}
+
+// التسجيل الصوتي نفسه، مخزّن داخل قاعدة البيانات (لا يعتمد على نظام الملفات)
+model AudioClip {
+  entryId   String   @id
+  entry     Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+// حركة مالية يومية: مصروف أو دخل
+model Transaction {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  entryId   String?
+  entry     Entry?   @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  dayIndex  Int
+  kind      String   // expense | income
+  amount    Float
+  category  String   @default("other")
+  note      String?
+  createdAt DateTime @default(now())
+}
