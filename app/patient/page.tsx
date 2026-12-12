@@ -216,7 +216,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const textRef = useRef("");
   const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
-  const acceptedRef = useRef(false); // هل قبلنا نص Groq لهذا التسجيل؟
+  const fallbackRef = useRef("");    // نص Web Speech للتسجيل الحالي (احتياط صامت، لا يُعرض أثناء الكلام)
   const [transcribing, setTranscribing] = useState(false);
   useEffect(() => {
     textRef.current = text;
@@ -228,12 +228,18 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     setTranscribing(true);
     try {
       const groq = await transcribeAudio(blob, mime);
-      if (!groq) return;
-      acceptedRef.current = true;
-      const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
-      setText(merged);
-      setSource("voice");
-      await send(merged, "voice", { blob, mime });
+      if (groq) {
+        // النص الدقيق من Groq مع ما كُتب يدوياً قبل التسجيل، ثم إرسال مباشر
+        const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
+        setText(merged);
+        setSource("voice");
+        await send(merged, "voice", { blob, mime });
+      } else {
+        // احتياط: نقل نص المتصفح إلى الحقل ليعدّله المستخدم ويرسله يدوياً
+        const fallback = [baseRef.current.trim(), fallbackRef.current.trim()].filter(Boolean).join(" ");
+        setText(fallback);
+        setSource("voice");
+      }
     } finally {
       setTranscribing(false);
     }
@@ -290,12 +296,11 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
           lang={lang}
           onStart={() => {
             baseRef.current = textRef.current;
-            acceptedRef.current = false;
+            fallbackRef.current = "";
           }}
           onText={(s) => {
-            if (acceptedRef.current) return;
-            setText((prev) => (prev ? `${prev} ${s}` : s));
-            setSource("voice");
+            // لا نكتب في الحقل أثناء التسجيل، فقط نحتفظ بالنص الاحتياطي
+            fallbackRef.current = [fallbackRef.current, s].filter(Boolean).join(" ");
           }}
           onAudio={(blob, mime) => handleRecording(blob, mime)}
         />

@@ -43,6 +43,7 @@ const en = {
   welcomeP4:
     "Your voice and text may be processed by AI services (Anthropic Claude and Groq Whisper) only to organize your day. Recordings, notes and financial details are never shared with your doctor, who sees aggregated counts only.",
   transcribing: "Transcribing...",
+  listening: "Listening...",
   startNow: "I understand, start now",
   // الإدخال الذكي
   addTitle: "Add what happened today",
@@ -246,6 +247,7 @@ const ar: typeof en = {
   welcomeP4:
     "قد تُعالج تسجيلاتك الصوتية ونصوصك عبر خدمات ذكاء اصطناعي (Claude وGroq) لتنظيم يومك فقط. لا تُشارك التسجيلات أو النصوص أو تفاصيلك المالية مع طبيبك أبداً، فهو يرى مؤشرات مجمّعة فقط.",
   transcribing: "جارٍ تحويل الصوت...",
+  listening: "جارٍ الاستماع...",
   startNow: "فهمت، ابدأ الآن",
   addTitle: "أضف ما حدث اليوم",
   addHelp: "جملة واحدة تكفي، مثل «صرفت 5 على القهوة» أو «لازم أتصل بالمورد الساعة 2». يُصنَّف تلقائياً.",

@@ -43,7 +43,6 @@ function canRecordAudio(): boolean {
 export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
   const recRef = useRef<RecognitionLike | null>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
@@ -93,15 +92,13 @@ export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
       rec.continuous = true;
       rec.interimResults = true;
       rec.onresult = (e: any) => {
+        // النتائج المؤقتة لا تُعرض: نمرر النهائية فقط، والواجهة تحتفظ بها داخلياً
         let finalText = "";
-        let interimText = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
           if (r.isFinal) finalText += r[0].transcript;
-          else interimText += r[0].transcript;
         }
         if (finalText.trim()) onText(finalText.trim());
-        setInterim(interimText);
       };
       rec.onerror = (e: any) => {
         if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
@@ -113,7 +110,6 @@ export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
       rec.onend = () => {
         stopRecorder();
         setListening(false);
-        setInterim("");
       };
       try {
         rec.start();
@@ -151,7 +147,7 @@ export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
         <span className={`inline-block h-2.5 w-2.5 rounded-full ${listening ? "animate-pulse bg-rose-500" : "bg-sage-500"}`} />
         {listening ? t(lang, "stopRecording") : t(lang, "voiceNote")}
       </button>
-      {listening && interim && <p className="text-sm text-stone-500">{interim}…</p>}
+      {listening && <p className="animate-pulse text-sm text-sage-700">{t(lang, "listening")}</p>}
       {error && <p className="text-sm text-amber-700">{error}</p>}
     </div>
   );
