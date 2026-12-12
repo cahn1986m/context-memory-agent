@@ -198,7 +198,12 @@ function DoctorInner() {
         ))}
       </section>
 
-      <footer className="pt-4 text-center text-sm">
+      <footer className="space-y-2 pt-4 text-center text-sm">
+        <div>
+          <Link href="/doctor/usage" className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
+            API usage and cost
+          </Link>
+        </div>
         <Link href={`/?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
           {tt("patientPortal")}
         </Link>

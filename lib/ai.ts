@@ -70,9 +70,12 @@ export function claudeKey(): string | null {
  * يرسل الجملة إلى Claude ويعيد العناصر المصحّحة. يعيد null عند أي خلل (لا مفتاح، أو مهلة، أو رد غير صالح).
  * لا يسجّل النص ولا الرد في السجلات، ولا يعرض الخطأ للمستخدم.
  */
-export async function understandWithClaude(text: string): Promise<AiResult | null> {
+/** النتيجة مع الاستهلاك. usage يُسجَّل حتى لو رُفضت النتيجة، لأن الطلب فُوتّر */
+export type AiCall = { result: AiResult | null; usage: { inputTokens: number; outputTokens: number } | null };
+
+export async function understandWithClaude(text: string): Promise<AiCall> {
   const key = claudeKey();
-  if (!key) return null;
+  if (!key) return { result: null, usage: null };
   try {
     const res = await fetch(API_URL, {
       method: "POST",
@@ -92,12 +95,18 @@ export async function understandWithClaude(text: string): Promise<AiResult | nul
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { content?: { type?: string; name?: string; input?: unknown }[] };
+    if (!res.ok) return { result: null, usage: null };
+    const data = (await res.json()) as {
+      content?: { type?: string; name?: string; input?: unknown }[];
+      usage?: { input_tokens?: number; output_tokens?: number };
+    };
     const block = (data.content ?? []).find((b) => b?.type === "tool_use" && b?.name === TOOL_NAME);
-    return sanitize(block?.input);
+    const usage = data.usage
+      ? { inputTokens: data.usage.input_tokens ?? 0, outputTokens: data.usage.output_tokens ?? 0 }
+      : null;
+    return { result: sanitize(block?.input), usage };
   } catch {
-    return null;
+    return { result: null, usage: null };
   }
 }
 

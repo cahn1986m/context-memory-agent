@@ -68,6 +68,21 @@ model AudioClip {
   createdAt DateTime @default(now())
 }
 
+// استهلاك خدمات الذكاء الاصطناعي لكل طلب: أرقام وتكلفة فقط. لا نص ولا هوية مريض
+model ApiUsage {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  provider     String   // groq | anthropic
+  model        String
+  kind         String   // transcribe | classify
+  seconds      Float?   // ثوانٍ الصوت (Groq)
+  inputTokens  Int?     // (Claude)
+  outputTokens Int?     // (Claude)
+  costUsd      Float
+
+  @@index([createdAt])
+}
+
 // حركة مالية يومية: مصروف أو دخل
 model Transaction {
   id        String   @id @default(cuid())

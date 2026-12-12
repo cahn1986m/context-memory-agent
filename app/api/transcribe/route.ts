@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cycleFromRequest } from "@/lib/session";
 import { MAX_AUDIO_BYTES } from "@/lib/limits";
-import { transcribeWithGroq } from "@/lib/transcribe";
+import { transcribeWithGroq, WHISPER_MODEL } from "@/lib/transcribe";
+import { groqCost } from "@/lib/pricing";
+import { recordUsage } from "@/lib/usage";
 
 export const maxDuration = 30;
 
@@ -33,5 +35,14 @@ export async function POST(req: NextRequest) {
 
   // نتيجة مرفوضة (لغة لا تطابق المختارة، أو صمت) تنتقل إلى احتياط المتصفح
   const result = await transcribeWithGroq(file, lang);
-  return result ? NextResponse.json({ text: result.text }) : fallback();
+  if (result.seconds !== null) {
+    await recordUsage({
+      provider: "groq",
+      model: WHISPER_MODEL,
+      kind: "transcribe",
+      seconds: result.seconds,
+      costUsd: groqCost(result.seconds),
+    });
+  }
+  return result.text ? NextResponse.json({ text: result.text }) : fallback();
 }

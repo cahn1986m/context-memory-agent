@@ -13,7 +13,8 @@ const MAX_NO_SPEECH = 0.5;
 
 const ARABIC = /[؀-ۿ]/;
 
-export type Transcript = { text: string };
+/** text: النص المقبول أو null. seconds: مدة الصوت التي فُوتّرت، تُسجَّل حتى لو رُفض النص */
+export type Transcription = { text: string | null; seconds: number | null };
 
 type GroqVerbose = {
   text?: unknown;
@@ -30,9 +31,9 @@ export function matchesLanguage(text: string, lang: "ar" | "en" | null): boolean
 }
 
 /** يفرّغ الملف الصوتي. lang اختياري (ar أو en)، وبدونه تكتشف Whisper اللغة تلقائياً */
-export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null): Promise<Transcript | null> {
+export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null): Promise<Transcription> {
   const key = process.env.GROQ_API_KEY?.trim();
-  if (!key) return null;
+  if (!key) return { text: null, seconds: null };
 
   const form = new FormData();
   form.append("file", file, file.name || "audio.webm");
@@ -53,12 +54,12 @@ export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null):
     });
     if (!res.ok) {
       console.warn("[transcribe] groq http", res.status);
-      return null;
+      return { text: null, seconds: null };
     }
     data = (await res.json()) as GroqVerbose;
   } catch {
     console.warn("[transcribe] groq request failed");
-    return null;
+    return { text: null, seconds: null };
   }
 
   const raw = typeof data.text === "string" ? data.text : "";
@@ -85,5 +86,8 @@ export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null):
     }),
   );
 
-  return accepted ? { text } : null;
+  return {
+    text: accepted ? text : null,
+    seconds: typeof data.duration === "number" ? data.duration : null,
+  };
 }

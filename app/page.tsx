@@ -52,7 +52,7 @@ function EntryInner() {
       setError(tt("resetFailed"));
       return;
     }
-    router.push(`/patient?lang=${lang}`);
+    router.push(`/doctor?lang=${lang}`);
   }
 
   return (

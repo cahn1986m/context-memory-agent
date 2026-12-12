@@ -5,7 +5,9 @@ import { dayIndexOf } from "@/lib/cycle";
 import { extractContext } from "@/lib/context";
 import { classify, categorize } from "@/lib/classify";
 import { MAX_AUDIO_BYTES } from "@/lib/limits";
-import { understandWithClaude, type AiResult } from "@/lib/ai";
+import { understandWithClaude, AI_MODEL, type AiResult } from "@/lib/ai";
+import { claudeCost } from "@/lib/pricing";
+import { recordUsage } from "@/lib/usage";
 
 export const maxDuration = 30;
 
@@ -81,7 +83,18 @@ export async function POST(req: NextRequest) {
   if (text.length > 2000) return NextResponse.json({ error: "errTextLong" }, { status: 400 });
 
   // Claude أولاً (يصحح النص ويفصل العناصر)، وإلا القواعد المحلية. لا يُعرض أي خطأ من الذكاء للمستخدم.
-  const ai = await understandWithClaude(text);
+  const call = await understandWithClaude(text);
+  const ai: AiResult | null = call.result;
+  if (call.usage) {
+    await recordUsage({
+      provider: "anthropic",
+      model: AI_MODEL,
+      kind: "classify",
+      inputTokens: call.usage.inputTokens,
+      outputTokens: call.usage.outputTokens,
+      costUsd: claudeCost(call.usage.inputTokens, call.usage.outputTokens),
+    });
+  }
   const plan = ai ? planFromAi(ai) : planLocal(text);
   const corrected = ai ? ai.corrected : text;
 
