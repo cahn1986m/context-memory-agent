@@ -24,6 +24,21 @@ model Cycle {
   checkIns     CheckIn[]
   entries      Entry[]
   transactions Transaction[]
+  focusChecks  FocusCheck[]
+}
+
+// فحص تفاعل سريع (15 ثانية): متوسط زمن الاستجابة وتذبذبه وعدد الضغطات المتسرعة. اختياري
+model FocusCheck {
+  id           String   @id @default(cuid())
+  cycleId      String
+  cycle        Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  dayIndex     Int
+  avgReactionMs Float
+  variabilityMs Float   // الانحراف المعياري لأزمنة الجولات
+  falseStarts  Int
+  createdAt    DateTime @default(now())
+
+  @@index([cycleId, dayIndex])
 }
 
 // تسجيل يومي: النوم وضغط العمل (قيم رقمية بسيطة)

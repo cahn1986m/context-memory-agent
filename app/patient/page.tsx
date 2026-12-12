@@ -8,6 +8,7 @@ import { useLang } from "@/lib/useLang";
 import { t, errText, type Key, type Lang } from "@/lib/i18n";
 import { hasVoiceFor, speakText, stopSpeaking } from "@/lib/speech";
 import { sentenceFor, summarize } from "@/lib/summary";
+import { FOCUS_ROUNDS, REACTION_MAX_MS, REACTION_MIN_MS } from "@/lib/focus";
 
 // واجهة المريض: مساعد يومي حر للحسابات والمهام والملاحظات. لا درجات ولا اختبارات ولا مؤشرات
 type Entry = {
@@ -193,11 +194,140 @@ function Welcome({ onAccept }: { onAccept: () => void }) {
   );
 }
 
+type FocusPhase = "idle" | "wait" | "go" | "done";
+
+/**
+ * فحص التفاعل السريع (اختياري): 5 جولات، تنتظر الدائرة اللون الأخضر بفاصل عشوائي 1 إلى 3 ثوانٍ.
+ * لا تُعرض أي درجة للمريض. تُرسل الأرقام الثلاثة فقط للحفظ.
+ */
+function FocusCard({ onSaved }: { onSaved: () => void }) {
+  const { lang, tt } = useT();
+  const [phase, setPhase] = useState<FocusPhase>("idle");
+  const [round, setRound] = useState(0);
+  const [tooSoon, setTooSoon] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const goAtRef = useRef(0);
+  const reactionsRef = useRef<number[]>([]);
+  const falseRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function scheduleGo() {
+    setPhase("wait");
+    timerRef.current = window.setTimeout(() => {
+      goAtRef.current = performance.now();
+      setPhase("go");
+    }, 1000 + Math.random() * 2000);
+  }
+
+  function start() {
+    reactionsRef.current = [];
+    falseRef.current = 0;
+    setRound(0);
+    setTooSoon(false);
+    setErr(null);
+    scheduleGo();
+  }
+
+  async function finish() {
+    setPhase("idle");
+    const res = await fetch("/api/patient/focus", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ reactions: reactionsRef.current, falseStarts: falseRef.current }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setErr(errText(lang, d.error, "saveFailed"));
+      return;
+    }
+    setPhase("done");
+    onSaved();
+  }
+
+  function falseStart() {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    falseRef.current += 1;
+    setTooSoon(true);
+    scheduleGo();
+  }
+
+  function press() {
+    if (phase === "wait") {
+      falseStart();
+      return;
+    }
+    if (phase !== "go") return;
+    const rt = performance.now() - goAtRef.current;
+    // لمسة قبل أي استجابة بشرية ممكنة تُحسب ضغطة متسرعة
+    if (rt < REACTION_MIN_MS) {
+      falseStart();
+      return;
+    }
+    reactionsRef.current = [...reactionsRef.current, Math.round(Math.min(rt, REACTION_MAX_MS))];
+    setTooSoon(false);
+    if (reactionsRef.current.length >= FOCUS_ROUNDS) {
+      finish();
+    } else {
+      setRound(reactionsRef.current.length);
+      scheduleGo();
+    }
+  }
+
+  return (
+    <section className="card space-y-4">
+      <div>
+        <h2 className="font-medium">{tt("focusTitle")}</h2>
+        <p className="text-sm text-stone-500">{tt("focusHelp")}</p>
+      </div>
+
+      {phase === "idle" && (
+        <button className="btn-ghost" onClick={start}>
+          {tt("focusStart")}
+        </button>
+      )}
+
+      {phase === "done" && (
+        <div className="flex items-center gap-3">
+          <p className="text-sm text-sage-700">{tt("focusDone")}</p>
+          <button className="btn-ghost text-sm" onClick={start}>
+            {tt("focusRestart")}
+          </button>
+        </div>
+      )}
+
+      {(phase === "wait" || phase === "go") && (
+        <div className="space-y-3">
+          <p className="text-center text-xs text-stone-500">{tt("focusRound", { n: Math.min(round + 1, FOCUS_ROUNDS) })}</p>
+          <button
+            type="button"
+            onPointerDown={press}
+            className={`mx-auto flex h-40 w-40 select-none items-center justify-center rounded-full text-lg font-semibold transition ${
+              phase === "go" ? "bg-emerald-500 text-white" : "bg-stone-200 text-stone-600"
+            }`}
+          >
+            {phase === "go" ? tt("focusGo") : tt("focusWait")}
+          </button>
+          {tooSoon && <p className="text-center text-sm text-amber-700">{tt("focusTooSoon")}</p>}
+        </div>
+      )}
+
+      {err && <p className="text-sm text-rose-700">{err}</p>}
+    </section>
+  );
+}
+
 function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   return (
     <div className="space-y-6">
       <SmartInput onSaved={onSaved} />
       <CheckInRow me={me} onSaved={onSaved} />
+      <FocusCard onSaved={onSaved} />
 
       {/* بطاقتان متساويتان في العرض والارتفاع */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-stretch">

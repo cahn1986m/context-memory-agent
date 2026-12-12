@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { buildReport, type GroupRow, type Report } from "@/lib/analytics";
 import { PrintButton } from "@/components/PrintButton";
+import { buildClinical, type Compare } from "@/lib/clinical";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
 
@@ -10,6 +11,61 @@ export const dynamic = "force-dynamic";
 
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}%`);
 const num = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
+const pctOf = (n: number) => `${Math.round(n)}%`;
+const f0 = (n: number) => String(Math.round(n));
+const f1 = (n: number) => n.toFixed(1);
+const f2 = (n: number) => n.toFixed(2);
+const deltaOf = (p: number | null) => (p === null ? "—" : `${p >= 0 ? "+" : ""}${Math.round(p)}%`);
+
+/** مفاتيح المؤشرات التي تغيّرت بأكثر من 10% إلى نصوص مترجمة */
+const MOVED_KEY: Record<string, Key> = {
+  activeRate: "mActiveRate",
+  taskRate: "mTaskRate",
+  notesPerDay: "mNotes",
+  itemsPerActive: "mItems",
+  reaction: "mReaction",
+  variability: "mVariability",
+  falseStarts: "mFalse",
+  voiceShare: "mVoice",
+};
+
+const RHYTHM_KEY: Record<"morning" | "midday" | "evening" | "late", Key> = {
+  morning: "c4Morning",
+  midday: "c4Midday",
+  evening: "c4Evening",
+  late: "c4Late",
+};
+
+/** صف مقارنة: آخر 7 أيام مقابل المرجع */
+function CmpTable({
+  rows,
+  tt,
+}: {
+  rows: { label: string; c: Compare; fmt: (n: number) => string; pts?: boolean }[];
+  tt: TT;
+}) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-stone-200 text-xs text-stone-500">
+          <th className="py-2 text-start font-normal">{tt("cColIndicator")}</th>
+          <th className="py-2 text-center font-normal">{tt("cColRecent")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => {
+          const { recent } = r.c;
+          return (
+            <tr key={r.label} className="border-b border-stone-100">
+              <td className="py-2 text-start">{r.label}</td>
+              <td className="py-2 text-center">{recent === null ? "—" : r.fmt(recent)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
 
 type TT = (k: Key, v?: Record<string, string | number>) => string;
 
@@ -90,13 +146,21 @@ export default async function ReportPage({
     where: { code },
     include: {
       checkIns: { select: { dayIndex: true, sleep: true, pressure: true } },
-      entries: { select: { dayIndex: true, text: true, kind: true, done: true, createdAt: true } },
-      transactions: { select: { dayIndex: true, kind: true } },
+      entries: { select: { dayIndex: true, text: true, kind: true, done: true, source: true, createdAt: true } },
+      transactions: { select: { dayIndex: true, kind: true, createdAt: true } },
+      focusChecks: { select: { dayIndex: true, avgReactionMs: true, variabilityMs: true, falseStarts: true } },
     },
   });
   if (!cycle) notFound();
 
   const r: Report = buildReport(cycle);
+  const c = buildClinical({
+    checkIns: cycle.checkIns,
+    entries: cycle.entries,
+    transactions: cycle.transactions,
+    focus: cycle.focusChecks,
+  });
+  const movedText = c.movedOver10.map((k) => tt(MOVED_KEY[k])).join(", ");
   const sleepLabels = { 3: tt("sleepGood"), 2: tt("sleepFair"), 1: tt("sleepPoor") };
   const pressureLabels = { 1: tt("pressureLow"), 2: tt("pressureMedium"), 3: tt("pressureHigh") };
   const locale = lang === "ar" ? "ar" : "en-US";
@@ -117,6 +181,7 @@ export default async function ReportPage({
         <p className="text-sm text-stone-500">
           <span dir="ltr" className="font-mono">{cycle.code}</span> ·{" "}
           {cycle.status === "active" ? tt("interim") : tt("cycleClosed")}
+          {cycle.isDemo && ` · ${tt("cDemo")}`}
           {cycle.reportSentAt &&
             ` · ${tt("sentOn", { date: cycle.reportSentAt.toLocaleDateString(locale) })}`}
         </p>
@@ -165,6 +230,62 @@ export default async function ReportPage({
         <GroupTable rows={r.byPressure} labels={pressureLabels} tt={tt} />
         <p className="text-xs text-stone-500">{tt("s5Note")}</p>
       </Card>
+
+      <Card title={tt("c2")}>
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label={tt("c2Recent")} value={`${c.consistency.activeRecent} / 7`} />
+          <Stat label={tt("c2Gap")} value={String(c.consistency.longestGap)} />
+        </div>
+      </Card>
+
+      <Card title={tt("c3")}>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label={tt("taskRate")} value={pct(c.tasks.rate.recent)} />
+          <Stat label={tt("c3Open")} value={`${c.tasks.openOld} / ${c.tasks.totalOld}`} />
+        </div>
+      </Card>
+
+      <Card title={tt("c4")}>
+        <CmpTable
+          tt={tt}
+          rows={(["morning", "midday", "evening", "late"] as const).map((k) => ({
+            label: tt(RHYTHM_KEY[k]),
+            c: { recent: c.rhythm[k].recent, baseline: c.rhythm[k].baseline, deltaPct: null },
+            fmt: pctOf,
+            pts: true,
+          }))}
+        />
+      </Card>
+
+      <Card title={tt("c5")}>
+        <CmpTable
+          tt={tt}
+          rows={[
+            { label: tt("c5Density"), c: c.notes.perDay, fmt: f1 },
+            { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf, pts: true },
+          ]}
+        />
+      </Card>
+
+      <Card title={tt("c6")}>
+        <CmpTable tt={tt} rows={[{ label: tt("c6Items"), c: c.cadence.itemsPerActiveDay, fmt: f1 }]} />
+      </Card>
+
+      <Card title={tt("c7")}>
+        <CmpTable
+          tt={tt}
+          rows={[
+            { label: tt("c7Reaction"), c: c.focus.reactionMs, fmt: f0 },
+            { label: tt("c7Var"), c: c.focus.variabilityMs, fmt: f0 },
+            { label: tt("c7False"), c: c.focus.falseStarts, fmt: f2 },
+          ]}
+        />
+        <p className="text-xs text-stone-500">
+          {tt("c7Checks")}: {c.focus.checksRecent}
+        </p>
+      </Card>
+
+      <p className="text-xs text-stone-500">{tt("cSignal")}</p>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900 print:break-inside-avoid">
         {tt("disclaimer")}

@@ -36,6 +36,7 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   await prisma.transaction.deleteMany({ where: { cycleId } });
   await prisma.entry.deleteMany({ where: { cycleId } });
   await prisma.checkIn.deleteMany({ where: { cycleId } });
+  await prisma.focusCheck.deleteMany({ where: { cycleId } });
 
   const startedAt = new Date(Date.now() - startDaysAgo * DAY_MS);
   await prisma.cycle.update({
@@ -57,12 +58,28 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   const transactions: {
     cycleId: string; dayIndex: number; kind: string; amount: number; category: string; note: string; createdAt: Date;
   }[] = [];
+  const focusChecks: {
+    cycleId: string; dayIndex: number; avgReactionMs: number; variabilityMs: number; falseStarts: number;
+  }[] = [];
 
   for (let day = 1; day <= CYCLE_DAYS; day++) {
     const dayStart = startedAt.getTime() + (day - 1) * DAY_MS;
     const sleep = clamp(Math.round(2 + (Math.random() - 0.5) * 2), 1, 3);
     const pressure = clamp(Math.round(2 + (Math.random() - 0.5) * 2), 1, 3);
     checkIns.push({ cycleId, dayIndex: day, sleep, pressure });
+
+    // فحص التفاعل: تحسن بطيء مع الأيام، ويزيد زمنه وتذبذبه قليلاً مع نوم ضعيف وضغط مرتفع
+    if (Math.random() < 0.7) {
+      const poorSleep = 3 - sleep;
+      const highPressure = pressure - 2;
+      focusChecks.push({
+        cycleId,
+        dayIndex: day,
+        avgReactionMs: Math.round(390 - day * 0.8 + poorSleep * 25 + highPressure * 20 + (Math.random() - 0.5) * 40),
+        variabilityMs: Math.round(28 + poorSleep * 10 + highPressure * 6 + Math.random() * 12),
+        falseStarts: Math.random() < 0.15 + highPressure * 0.1 ? 1 : 0,
+      });
+    }
 
     // بعض الأيام بلا نشاط، لتظهر وتيرة استخدام حقيقية
     if (Math.random() > 0.85) continue;
@@ -94,6 +111,7 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   }
 
   await prisma.checkIn.createMany({ data: checkIns });
+  if (focusChecks.length) await prisma.focusCheck.createMany({ data: focusChecks });
   if (entries.length) await prisma.entry.createMany({ data: entries });
   if (transactions.length) await prisma.transaction.createMany({ data: transactions });
 
