@@ -46,10 +46,11 @@ type Tab = "today" | "log" | "ask";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** تفريغ الصوت عبر /api/transcribe. يعيد null عند الفشل أو عند fallback فيعمل التعرف في المتصفح */
-async function transcribeAudio(blob: Blob, mime: string): Promise<string | null> {
+async function transcribeAudio(blob: Blob, mime: string, lang: Lang): Promise<string | null> {
   const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "webm";
   const form = new FormData();
   form.append("audio", new File([blob], `note.${ext}`, { type: mime }));
+  form.append("lang", lang);
   try {
     const res = await fetch("/api/transcribe", { method: "POST", body: form });
     const d = await res.json().catch(() => ({}));
@@ -323,6 +324,9 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const [transcribing, setTranscribing] = useState(false);
   const [sttVia, setSttVia] = useState<ResultVia | null>(null);
   const [result, setResult] = useState<SaveResult | null>(null);
+  // لغة الصوت يختارها المريض صراحةً (تبدأ بلغة الواجهة)، بدل تخمين Whisper الذي يخطئ مع المقاطع القصيرة
+  const [voiceLangOverride, setVoiceLangOverride] = useState<Lang | null>(null);
+  const voiceLang: Lang = voiceLangOverride ?? lang;
   useEffect(() => {
     textRef.current = text;
   }, [text]);
@@ -334,7 +338,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     setSttVia(null);
     setTranscribing(true);
     try {
-      const groq = await transcribeAudio(blob, mime);
+      const groq = await transcribeAudio(blob, mime, voiceLang);
       if (groq) {
         const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
         setText(merged);
@@ -402,9 +406,24 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         <h2 className="font-medium">{tt("addTitle")}</h2>
         <p className="text-sm text-stone-500">{tt("addHelp")}</p>
       </div>
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="inline-flex rounded-xl bg-stone-100 p-1 text-xs" role="group" aria-label="Voice language">
+          {(["en", "ar"] as Lang[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              aria-pressed={voiceLang === l}
+              onClick={() => setVoiceLangOverride(l)}
+              className={`rounded-lg px-3 py-1 transition ${
+                voiceLang === l ? "bg-white text-sage-700 shadow-sm" : "text-stone-600 hover:text-ink"
+              }`}
+            >
+              {l === "en" ? t(lang, "english") : t(lang, "arabic")}
+            </button>
+          ))}
+        </div>
         <VoiceButton
-          lang={lang}
+          lang={voiceLang}
           onStart={() => {
             baseRef.current = textRef.current;
             fallbackRef.current = "";

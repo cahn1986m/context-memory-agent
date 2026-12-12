@@ -1,5 +1,6 @@
 // تفريغ صوتي عبر Groq Whisper (whisper-large-v3-turbo). اختياري: بلا GROQ_API_KEY تُرجع null.
 // لا تُسجَّل الأصوات ولا النصوص في السجلات، ولا تُعرض أخطاء الخدمة للمستخدم.
+// السجلات تحوي بيانات تشخيصية فقط: اللغة المطلوبة والمكتشفة، والمدة، وطول النص، ونتيجة الفحوص.
 
 const URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 export const WHISPER_MODEL = "whisper-large-v3-turbo";
@@ -7,20 +8,41 @@ export const WHISPER_MODEL = "whisper-large-v3-turbo";
 const PROMPT = "مصاريف، مهام، ملاحظات يومية، أرقام، درهم، ريال. Daily expenses, tasks, notes, numbers, AED, SAR.";
 const TIMEOUT_MS = 20000;
 const MAX_TEXT = 2000;
+// إن تجاوز متوسط احتمال الصمت هذا الحد، يُعامل المقطع كصمت ولا يُقبل
+const MAX_NO_SPEECH = 0.5;
+
+const ARABIC = /[؀-ۿ]/;
+
+export type Transcript = { text: string };
+
+type GroqVerbose = {
+  text?: unknown;
+  language?: unknown;
+  duration?: unknown;
+  segments?: { no_speech_prob?: unknown }[];
+};
+
+/** يتحقق أن النص يطابق اللغة المختارة. اللغة المطلوبة فقط تُفحص، وبلا لغة (تلقائي) يُقبل كما هو */
+export function matchesLanguage(text: string, lang: "ar" | "en" | null): boolean {
+  if (lang === "ar") return ARABIC.test(text);
+  if (lang === "en") return !ARABIC.test(text);
+  return true;
+}
 
 /** يفرّغ الملف الصوتي. lang اختياري (ar أو en)، وبدونه تكتشف Whisper اللغة تلقائياً */
-export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null): Promise<string | null> {
+export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null): Promise<Transcript | null> {
   const key = process.env.GROQ_API_KEY?.trim();
   if (!key) return null;
 
   const form = new FormData();
   form.append("file", file, file.name || "audio.webm");
   form.append("model", WHISPER_MODEL);
-  form.append("response_format", "json");
+  form.append("response_format", "verbose_json");
   form.append("temperature", "0");
   if (lang) form.append("language", lang);
   form.append("prompt", PROMPT);
 
+  let data: GroqVerbose;
   try {
     const res = await fetch(URL, {
       method: "POST",
@@ -29,12 +51,39 @@ export async function transcribeWithGroq(file: File, lang?: "ar" | "en" | null):
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { text?: unknown };
-    if (typeof data.text !== "string") return null;
-    const text = data.text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
-    return text || null;
+    if (!res.ok) {
+      console.warn("[transcribe] groq http", res.status);
+      return null;
+    }
+    data = (await res.json()) as GroqVerbose;
   } catch {
+    console.warn("[transcribe] groq request failed");
     return null;
   }
+
+  const raw = typeof data.text === "string" ? data.text : "";
+  const text = raw.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+  const probs = (data.segments ?? [])
+    .map((s) => (typeof s.no_speech_prob === "number" ? s.no_speech_prob : null))
+    .filter((p): p is number => p !== null);
+  const noSpeech = probs.length ? probs.reduce((a, b) => a + b, 0) / probs.length : null;
+  const scriptOk = matchesLanguage(text, lang ?? null);
+  const silent = noSpeech !== null && noSpeech > MAX_NO_SPEECH;
+  const accepted = !!text && scriptOk && !silent;
+
+  // تشخيص بدون نص المريض
+  console.info(
+    "[transcribe]",
+    JSON.stringify({
+      requested: lang ?? "auto",
+      detected: typeof data.language === "string" ? data.language : null,
+      duration: typeof data.duration === "number" ? Math.round(data.duration * 10) / 10 : null,
+      noSpeech: noSpeech === null ? null : Math.round(noSpeech * 100) / 100,
+      chars: text.length,
+      scriptOk,
+      accepted,
+    }),
+  );
+
+  return accepted ? { text } : null;
 }

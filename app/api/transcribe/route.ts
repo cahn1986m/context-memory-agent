@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
   const mimeExt = (file.type.split("/")[1] ?? "").split(";")[0].toLowerCase();
   if (!ALLOWED.includes(ext) && !ALLOWED.includes(mimeExt)) return fallback();
 
-  const text = await transcribeWithGroq(file, lang);
-  return text ? NextResponse.json({ text }) : fallback();
+  // نتيجة مرفوضة (لغة لا تطابق المختارة، أو صمت) تنتقل إلى احتياط المتصفح
+  const result = await transcribeWithGroq(file, lang);
+  return result ? NextResponse.json({ text: result.text }) : fallback();
 }
