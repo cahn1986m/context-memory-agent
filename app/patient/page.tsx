@@ -46,12 +46,10 @@ type Tab = "today" | "log" | "ask";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** تفريغ الصوت عبر /api/transcribe. يعيد null عند الفشل أو عند fallback فيعمل التعرف في المتصفح */
-async function transcribeAudio(blob: Blob, mime: string, lang: Lang): Promise<string | null> {
+async function transcribeAudio(blob: Blob, mime: string): Promise<string | null> {
   const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "webm";
   const form = new FormData();
   form.append("audio", new File([blob], `note.${ext}`, { type: mime }));
-  // تلميح اللغة حسب لغة الواجهة لتقليل أخطاء الحروف العربية
-  form.append("lang", lang);
   try {
     const res = await fetch("/api/transcribe", { method: "POST", body: form });
     const d = await res.json().catch(() => ({}));
@@ -336,7 +334,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     setSttVia(null);
     setTranscribing(true);
     try {
-      const groq = await transcribeAudio(blob, mime, lang);
+      const groq = await transcribeAudio(blob, mime);
       if (groq) {
         const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
         setText(merged);
