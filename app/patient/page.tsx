@@ -45,6 +45,20 @@ type Me = {
 type Tab = "today" | "log" | "ask";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
+/** تفريغ الصوت عبر /api/transcribe. يعيد null عند الفشل أو عند fallback فيعمل التعرف في المتصفح */
+async function transcribeAudio(blob: Blob, mime: string): Promise<string | null> {
+  const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "webm";
+  const form = new FormData();
+  form.append("audio", new File([blob], `note.${ext}`, { type: mime }));
+  try {
+    const res = await fetch("/api/transcribe", { method: "POST", body: form });
+    const d = await res.json().catch(() => ({}));
+    return typeof d.text === "string" && d.text.trim() ? d.text.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 const LangCtx = createContext<Lang>("en");
 
 /** الترجمة والتنسيق داخل المكونات الفرعية */
@@ -169,6 +183,7 @@ function Welcome({ onAccept }: { onAccept: () => void }) {
         <p>{tt("welcomeP1")}</p>
         <p>{tt("welcomeP2")}</p>
         <p>{tt("welcomeP3")}</p>
+        <p>{tt("welcomeP4")}</p>
       </div>
       <button className="btn-primary px-8" onClick={onAccept}>
         {tt("startNow")}
@@ -199,8 +214,32 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const [audio, setAudio] = useState<{ blob: Blob; mime: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const textRef = useRef("");
+  const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
+  const acceptedRef = useRef(false); // هل قبلنا نص Groq لهذا التسجيل؟
+  const [transcribing, setTranscribing] = useState(false);
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
 
-  async function submit() {
+  // بعد إيقاف التسجيل: نفرّغ الصوت. إن عاد نص نرسله مباشرة إلى Claude، وإلا يبقى نص المتصفح في الحقل
+  async function handleRecording(blob: Blob, mime: string) {
+    setAudio({ blob, mime });
+    setTranscribing(true);
+    try {
+      const groq = await transcribeAudio(blob, mime);
+      if (!groq) return;
+      acceptedRef.current = true;
+      const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
+      setText(merged);
+      setSource("voice");
+      await send(merged, "voice", { blob, mime });
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function send(text: string, source: "text" | "voice", audio: { blob: Blob; mime: string } | null) {
     setBusy(true);
     setMsg(null);
     let res: Response;
@@ -234,7 +273,11 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     onSaved();
   }
 
-  const canSend = !busy && (text.trim().length >= 2 || !!audio);
+  function submit() {
+    return send(text, source, audio);
+  }
+
+  const canSend = !busy && !transcribing && (text.trim().length >= 2 || !!audio);
 
   return (
     <section className="card space-y-4">
@@ -245,14 +288,20 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
       <div className="flex flex-wrap items-start gap-3">
         <VoiceButton
           lang={lang}
+          onStart={() => {
+            baseRef.current = textRef.current;
+            acceptedRef.current = false;
+          }}
           onText={(s) => {
+            if (acceptedRef.current) return;
             setText((prev) => (prev ? `${prev} ${s}` : s));
             setSource("voice");
           }}
-          onAudio={(blob, mime) => setAudio({ blob, mime })}
+          onAudio={(blob, mime) => handleRecording(blob, mime)}
         />
       </div>
       {audio && <p className="text-sm text-sage-700">{tt("audioAttached")}</p>}
+      {transcribing && <p className="animate-pulse text-sm text-sage-700">{tt("transcribing")}</p>}
       <div className="flex gap-2">
         <input
           className="input"

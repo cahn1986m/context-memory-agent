@@ -40,6 +40,9 @@ const en = {
     "What you log here is saved as aggregated usage data, which is shared with your doctor during the follow-up period. You will not see any tests, diagnoses or alarming indicators in this app.",
   welcomeP3:
     "Your details stay in your space. Your doctor does not see the text of your notes, your amounts, or the names of people and companies.",
+  welcomeP4:
+    "Your voice and text may be processed by AI services (Anthropic Claude and Groq Whisper) only to organize your day. Recordings, notes and financial details are never shared with your doctor, who sees aggregated counts only.",
+  transcribing: "Transcribing...",
   startNow: "I understand, start now",
   // الإدخال الذكي
   addTitle: "Add what happened today",
@@ -240,6 +243,9 @@ const ar: typeof en = {
     "ما تسجّله هنا يُحفظ كبيانات استخدام مجمّعة، وتُشارك هذه البيانات مع طبيبك ضمن فترة المتابعة. لا توجد هنا اختبارات أو تشخيصات أو مؤشرات تظهر لك.",
   welcomeP3:
     "تفاصيلك تبقى في مساحتك. لا يرى طبيبك نصوص ملاحظاتك أو مبالغك أو أسماء الأشخاص والجهات.",
+  welcomeP4:
+    "قد تُعالج تسجيلاتك الصوتية ونصوصك عبر خدمات ذكاء اصطناعي (Claude وGroq) لتنظيم يومك فقط. لا تُشارك التسجيلات أو النصوص أو تفاصيلك المالية مع طبيبك أبداً، فهو يرى مؤشرات مجمّعة فقط.",
+  transcribing: "جارٍ تحويل الصوت...",
   startNow: "فهمت، ابدأ الآن",
   addTitle: "أضف ما حدث اليوم",
   addHelp: "جملة واحدة تكفي، مثل «صرفت 5 على القهوة» أو «لازم أتصل بالمورد الساعة 2». يُصنَّف تلقائياً.",

@@ -3,10 +3,58 @@ import { prisma } from "@/lib/db";
 import { cycleFromRequest } from "@/lib/session";
 import { dayIndexOf } from "@/lib/cycle";
 import { extractContext } from "@/lib/context";
-import { classify } from "@/lib/classify";
+import { classify, categorize } from "@/lib/classify";
 import { MAX_AUDIO_BYTES } from "@/lib/limits";
+import { understandWithClaude, type AiResult } from "@/lib/ai";
 
-// إدخال واحد ذكي: يقبل جملة (نص أو صوت) ويصنّفها إلى حركة مالية و/أو مهمة/ملاحظة
+export const maxDuration = 30;
+
+// إدخال واحد ذكي: يقبل جملة (نص أو صوت) ويصنّفها إلى حركات مالية و/أو مهام و/أو ملاحظات.
+// إن وُجد ANTHROPIC_API_KEY تُستخدم Claude، وإلا (أو عند أي فشل) يعمل المصنّف المحلي.
+
+type PlanEntry = { kind: "task" | "note"; text: string; task: string | null; person: string | null; timing: string | null };
+type PlanTx = { kind: "expense" | "income"; amount: number; currency: string | null; category: string; note: string };
+type Plan = { entries: PlanEntry[]; transactions: PlanTx[] };
+
+/** الخطة المحلية (القواعد): حركة مالية واحدة كحد أقصى، وملاحظة/مهمة واحدة كحد أقصى */
+function planLocal(text: string): Plan {
+  const { transaction, entry } = classify(text);
+  const ctx = extractContext(text);
+  return {
+    entries: entry ? [{ kind: entry.kind, text: entry.text, task: ctx.task, person: ctx.person, timing: ctx.timing }] : [],
+    transactions: transaction
+      ? [{ kind: transaction.kind, amount: transaction.amount, currency: null, category: transaction.category, note: transaction.note }]
+      : [],
+  };
+}
+
+/** الخطة من Claude: عناصر متعددة، والنص مصحّح */
+function planFromAi(ai: AiResult): Plan {
+  const entries: PlanEntry[] = [];
+  const transactions: PlanTx[] = [];
+  for (const it of ai.items) {
+    if ((it.type === "expense" || it.type === "income") && it.amount !== null) {
+      transactions.push({
+        kind: it.type,
+        amount: it.amount,
+        currency: it.currency,
+        category: it.category ?? categorize(it.text),
+        note: it.text,
+      });
+    } else if (it.type === "task" || it.type === "note") {
+      const ctx = extractContext(it.text);
+      entries.push({
+        kind: it.type,
+        text: it.text,
+        task: ctx.task,
+        person: it.person ?? ctx.person,
+        timing: it.timing ?? ctx.timing,
+      });
+    }
+  }
+  return { entries, transactions };
+}
+
 export async function POST(req: NextRequest) {
   const cycle = await cycleFromRequest(req);
   if (!cycle) return NextResponse.json({ error: "errNotRegistered" }, { status: 401 });
@@ -32,53 +80,61 @@ export async function POST(req: NextRequest) {
   if (text.length < 2) return NextResponse.json({ error: "errSentenceShort" }, { status: 400 });
   if (text.length > 2000) return NextResponse.json({ error: "errTextLong" }, { status: 400 });
 
+  // Claude أولاً (يصحح النص ويفصل العناصر)، وإلا القواعد المحلية. لا يُعرض أي خطأ من الذكاء للمستخدم.
+  const ai = await understandWithClaude(text);
+  const plan = ai ? planFromAi(ai) : planLocal(text);
+  const corrected = ai ? ai.corrected : text;
+
   const day = dayIndexOf(cycle.startedAt);
-  const { transaction, entry } = classify(text);
   const created: { type: "transaction" | "entry"; id: string; label: string }[] = [];
 
-  // الملاحظة/المهمة تحفظ الجملة كاملة مع السياق المستخرج
-  let entryId: string | null = null;
-  if (entry || audio) {
-    const ctx = extractContext(text);
-    const e = await prisma.entry.create({
-      data: {
-        cycleId: cycle.id,
-        dayIndex: day,
-        text,
-        source,
-        kind: entry?.kind ?? "note",
-        task: ctx.task,
-        person: ctx.person,
-        timing: ctx.timing,
-      },
-    });
-    entryId = e.id;
-    created.push({ type: "entry", id: e.id, label: entry?.kind === "task" ? "Task" : "Note" });
-    if (audio) {
-      const mime = (audio.type || "audio/webm").split(";")[0];
-      await prisma.$transaction([
-        prisma.audioClip.create({ data: { entryId: e.id, mime, data: Buffer.from(await audio.arrayBuffer()) } }),
-        prisma.entry.update({ where: { id: e.id }, data: { audioMime: mime } }),
-      ]);
-    }
+  // التسجيل الصوتي يحتاج ملاحظة يُربط بها: إن لم تكن هناك مهمة أو ملاحظة نُنشئ واحدة بالجملة المصحّحة
+  if (audio && plan.entries.length === 0) {
+    plan.entries.push({ kind: "note", text: corrected, task: null, person: null, timing: null });
   }
 
-  if (transaction) {
-    const t = await prisma.transaction.create({
+  const entryIds: string[] = [];
+  for (const e of plan.entries) {
+    const row = await prisma.entry.create({
       data: {
         cycleId: cycle.id,
-        entryId,
         dayIndex: day,
-        kind: transaction.kind,
-        amount: transaction.amount,
-        category: transaction.category,
-        note: transaction.note,
+        text: e.text,
+        source,
+        kind: e.kind,
+        task: e.task,
+        person: e.person,
+        timing: e.timing,
+      },
+    });
+    entryIds.push(row.id);
+    created.push({ type: "entry", id: row.id, label: e.kind === "task" ? "Task" : "Note" });
+  }
+
+  if (audio && entryIds[0]) {
+    const mime = (audio.type || "audio/webm").split(";")[0];
+    await prisma.$transaction([
+      prisma.audioClip.create({ data: { entryId: entryIds[0], mime, data: Buffer.from(await audio.arrayBuffer()) } }),
+      prisma.entry.update({ where: { id: entryIds[0] }, data: { audioMime: mime } }),
+    ]);
+  }
+
+  for (const t of plan.transactions) {
+    const row = await prisma.transaction.create({
+      data: {
+        cycleId: cycle.id,
+        dayIndex: day,
+        kind: t.kind,
+        amount: t.amount,
+        currency: t.currency,
+        category: t.category,
+        note: t.note,
       },
     });
     created.push({
       type: "transaction",
-      id: t.id,
-      label: `${transaction.kind === "expense" ? "Expense" : "Income"} ${transaction.amount} (${transaction.category})`,
+      id: row.id,
+      label: `${t.kind === "expense" ? "Expense" : "Income"} ${t.amount}${t.currency ? ` ${t.currency}` : ""} (${t.category})`,
     });
   }
 

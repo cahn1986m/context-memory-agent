@@ -10,6 +10,8 @@ type Props = {
   onText: (text: string) => void;
   /** التسجيل الصوتي الفعلي عند الإيقاف (يُحفظ مع الملاحظة) */
   onAudio?: (blob: Blob, mime: string) => void;
+  /** يُستدعى عند بدء التسجيل (قبل أي نص من التعرف في المتصفح) */
+  onStart?: () => void;
 };
 
 type RecognitionLike = {
@@ -38,7 +40,7 @@ function canRecordAudio(): boolean {
  * زر التسجيل: يلتقط الصوت الفعلي (MediaRecorder) ويحوّل الكلام إلى نص (Web Speech API) معاً.
  * إن لم يتوفر أحدهما يعمل الآخر، وإن لم يتوفر الاثنان يبقى الكتابة النصية متاحة.
  */
-export function VoiceButton({ lang, onText, onAudio }: Props) {
+export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
@@ -60,6 +62,7 @@ export function VoiceButton({ lang, onText, onAudio }: Props) {
   async function start() {
     setError(null);
     chunksRef.current = [];
+    onStart?.();
 
     if (canRecordAudio() && onAudio) {
       try {

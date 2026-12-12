@@ -78,6 +78,7 @@ model Transaction {
   dayIndex  Int
   kind      String   // expense | income
   amount    Float
+  currency  String?  // ISO 4217 مثل AED، فارغ إن لم يُذكر
   category  String   @default("other")
   note      String?
   createdAt DateTime @default(now())
