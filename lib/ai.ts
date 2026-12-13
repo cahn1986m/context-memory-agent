@@ -25,9 +25,13 @@ export type AiResult = { corrected: string; items: AiItem[] };
 const SYSTEM_PROMPT = `You process one short daily-log sentence that a user typed or dictated.
 The sentence may be Arabic, English, or a mix. Speech recognition may have mis-heard words, so:
 - The input may be a raw speech-to-text transcript. Remove filler words and fix obvious recognition errors only where you are confident. Keep the user's language and meaning. Never add facts or details that are not in the sentence.
-- Split the sentence into every item it contains. One sentence can hold an expense, a task and a note together.
+- Split the sentence into every item it contains. Do not repeat the same words as both a money item and a note.
+- A sentence that only states a money movement (e.g. "bought coffee for 25 AED") gives one expense or income item and NO note.
+- A sentence that only asks for something to do or a reminder (e.g. "remind me at 10", "call the supplier tomorrow") gives one task item and NO note.
+- Create a note only for a general idea or fact, or for extra context that stands apart from the money movement or task.
+- For a reminder or appointment, use a task, put the time in "timing", and keep the time in the task text too.
 - "expense" or "income": a money movement. Give the amount as a plain number. Give the ISO 4217 currency code (AED, SAR, USD...) only if the sentence names or clearly implies it. Pick a category: food, transport, bills, health, shopping, or other.
-- "task": something the user still needs to do. "note": anything else worth remembering.
+- "task": something the user still needs to do, including reminders. "note": a general idea or fact that is not a money movement or a task.
 - Never invent an amount. If the sentence has no amount, do not create an expense or income item.
 - Use the record_items tool for the answer. Do not reply in plain text.`;
 

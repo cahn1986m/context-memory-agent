@@ -449,6 +449,7 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
       <PlanCard me={me} onSaved={onSaved} />
 
       {/* بطاقتان متساويتان في العرض والارتفاع */}
+      <RemindersCard me={me} onSaved={onSaved} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-stretch">
         <MoneyCard me={me} onSaved={onSaved} />
         <TasksCard me={me} onSaved={onSaved} />
@@ -921,6 +922,120 @@ function TxRow({ tx, onSaved }: { tx: Tx; onSaved: () => void }) {
         ✕
       </button>
     </li>
+  );
+}
+
+/** التذكيرات والمهام المفتوحة عبر الدورة: تعليم كمكتملة، أو تعديل، أو حذف. تظهر داخل التطبيق فقط */
+function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
+  const { tt } = useT();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  // الأقرب أولاً: حسب اليوم، ثم حسب وقت الإضافة
+  const open = me.entries
+    .filter((e) => e.kind === "task" && !e.done)
+    .sort((a, b) => a.dayIndex - b.dayIndex || a.createdAt.localeCompare(b.createdAt));
+
+  async function patch(id: string, body: Record<string, unknown>): Promise<boolean> {
+    setErr(null);
+    const res = await fetch(`/api/patient/entries/${id}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      setErr(tt("saveFailed"));
+      return false;
+    }
+    onSaved();
+    return true;
+  }
+
+  async function remove(id: string) {
+    setErr(null);
+    const res = await fetch(`/api/patient/entries/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      setErr(tt("saveFailed"));
+      return;
+    }
+    onSaved();
+  }
+
+  async function saveEdit(id: string) {
+    const v = draft.trim();
+    if (v.length < 2) return;
+    if (await patch(id, { text: v })) setEditing(null);
+  }
+
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="font-medium text-sage-700">{tt("remindersTitle")}</h2>
+          <p className="text-xs text-stone-500">{tt("remindersHint")}</p>
+        </div>
+        <span className="rounded-full bg-sage-100 px-2.5 py-0.5 text-xs text-sage-700">{open.length}</span>
+      </div>
+
+      {open.length === 0 ? (
+        <p className="text-sm text-stone-500">{tt("noReminders")}</p>
+      ) : (
+        <ul className="space-y-2">
+          {open.map((e) => (
+            <li key={e.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 text-sm">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-sage-600"
+                checked={false}
+                onChange={() => patch(e.id, { done: true })}
+                title={tt("markDone")}
+              />
+              {editing === e.id ? (
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <input
+                    className="input min-w-0 flex-1 py-1"
+                    value={draft}
+                    maxLength={2000}
+                    onChange={(ev) => setDraft(ev.target.value)}
+                  />
+                  <button onClick={() => saveEdit(e.id)} className="text-xs text-sage-700 underline underline-offset-2">
+                    {tt("saveItem")}
+                  </button>
+                  <button onClick={() => setEditing(null)} className="text-xs text-stone-500 underline underline-offset-2">
+                    {tt("cancelItem")}
+                  </button>
+                </span>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 text-ink">{e.text}</span>
+                  {e.timing && (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">{e.timing}</span>
+                  )}
+                  <span className="text-xs text-stone-400">{tt("dayLabel", { day: e.dayIndex })}</span>
+                  <span className="ms-auto flex items-center gap-3">
+                    <button
+                      onClick={() => {
+                        setEditing(e.id);
+                        setDraft(e.text);
+                      }}
+                      className="text-xs text-sage-700 underline underline-offset-2"
+                    >
+                      {tt("editItem")}
+                    </button>
+                    <button onClick={() => remove(e.id)} className="text-xs text-rose-700 underline underline-offset-2">
+                      {tt("deleteItem")}
+                    </button>
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {err && <p className="text-xs text-rose-700">{err}</p>}
+    </section>
   );
 }
 

@@ -137,6 +137,10 @@ const en = {
   saveItem: "Save",
   cancelItem: "Cancel",
   rawTranscript: "Raw transcript",
+  remindersTitle: "Upcoming reminders",
+  remindersHint: "Reminders show inside the app when you open it. They are not background alarms.",
+  noReminders: "No open reminders.",
+  markDone: "Mark as done",
   // خطة المتابعة: الطبيب
   planSectionTitle: "Customize Care Plan",
   planSectionHelp:
@@ -442,6 +446,10 @@ const ar: typeof en = {
   saveItem: "حفظ",
   cancelItem: "إلغاء",
   rawTranscript: "النص الخام من التفريغ",
+  remindersTitle: "التذكيرات والمهام القادمة",
+  remindersHint: "تظهر التذكيرات داخل التطبيق عند فتحه، وليست منبهات في الخلفية.",
+  noReminders: "لا توجد تذكيرات مفتوحة.",
+  markDone: "تعليم كمكتملة",
   planSectionTitle: "تخصيص خطة المتابعة",
   planSectionHelp: "اختر الوحدات ومدة الخطة وملاحظة قصيرة.",
   planPickCycle: "كود المريض",

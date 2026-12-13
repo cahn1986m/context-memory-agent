@@ -18,12 +18,28 @@ type PlanEntry = { kind: "task" | "note"; text: string; task: string | null; per
 type PlanTx = { kind: "expense" | "income"; amount: number; currency: string | null; category: string; note: string };
 type Plan = { entries: PlanEntry[]; transactions: PlanTx[] };
 
+/** تطبيع للمقارنة: حروف صغيرة بلا علامات ترقيم ولا فراغات زائدة */
+function norm(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[.,!?;:"'()\-–—،؛؟«»“”]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** الملاحظة مكررة إن كان نصها كله داخل حركة مالية أو مهمة، فلا تحمل معلومة مستقلة */
+function isCopyOf(note: string, anchors: string[]): boolean {
+  const n = norm(note);
+  return !!n && anchors.some((a) => norm(a).includes(n));
+}
+
 /** الخطة المحلية (القواعد): حركة مالية واحدة كحد أقصى، وملاحظة/مهمة واحدة كحد أقصى */
 function planLocal(text: string): Plan {
   const { transaction, entry } = classify(text);
   const ctx = extractContext(text);
+  const duplicate = !!transaction && !!entry && isCopyOf(entry.text, [transaction.note]);
   return {
-    entries: entry ? [{ kind: entry.kind, text: entry.text, task: ctx.task, person: ctx.person, timing: ctx.timing }] : [],
+    entries: entry && !duplicate ? [{ kind: entry.kind, text: entry.text, task: ctx.task, person: ctx.person, timing: ctx.timing }] : [],
     transactions: transaction
       ? [{ kind: transaction.kind, amount: transaction.amount, currency: null, category: transaction.category, note: transaction.note }]
       : [],
@@ -34,6 +50,8 @@ function planLocal(text: string): Plan {
 function planFromAi(ai: AiResult): Plan {
   const entries: PlanEntry[] = [];
   const transactions: PlanTx[] = [];
+  // نصوص الحركات والمهام: أي ملاحظة تكرّرها لا تُنشأ
+  const anchors = ai.items.filter((i) => i.type !== "note").map((i) => i.text);
   for (const it of ai.items) {
     if ((it.type === "expense" || it.type === "income") && it.amount !== null) {
       transactions.push({
@@ -43,7 +61,7 @@ function planFromAi(ai: AiResult): Plan {
         category: it.category ?? categorize(it.text),
         note: it.text,
       });
-    } else if (it.type === "task" || it.type === "note") {
+    } else if (it.type === "task" || (it.type === "note" && !isCopyOf(it.text, anchors))) {
       const ctx = extractContext(it.text);
       entries.push({
         kind: it.type,
