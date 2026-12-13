@@ -9,9 +9,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
 
   const body = await req.json().catch(() => ({}));
-  const data: { kind?: string; done?: boolean } = {};
+  const data: { kind?: string; done?: boolean; text?: string } = {};
   if (body.kind === "task" || body.kind === "note") data.kind = body.kind;
   if (typeof body.done === "boolean") data.done = body.done;
+  if (typeof body.text === "string" && body.text.trim()) data.text = body.text.trim().slice(0, 2000);
 
   const res = await prisma.entry.updateMany({ where: { id, cycleId: cycle.id }, data });
   if (!res.count) return NextResponse.json({ error: "errNotFound" }, { status: 404 });

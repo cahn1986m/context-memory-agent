@@ -9,7 +9,7 @@ export const maxDuration = 30;
 
 const ALLOWED = ["webm", "mp4", "m4a", "ogg", "wav", "mpeg", "mp3", "flac"];
 
-// تفريغ الصوت للمريض المسجّل فقط. أي خلل يعيد { fallback: true } بهدوء ليعمل التعرف في المتصفح
+// تفريغ الصوت للمريض المسجّل فقط (Groq Whisper حصراً). أي خلل يعيد { fallback: true } ويعرض الواجهة رسالة خطأ
 export async function POST(req: NextRequest) {
   const fallback = () => NextResponse.json({ fallback: true });
 
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   const mimeExt = (file.type.split("/")[1] ?? "").split(";")[0].toLowerCase();
   if (!ALLOWED.includes(ext) && !ALLOWED.includes(mimeExt)) return fallback();
 
-  // نتيجة مرفوضة (لغة لا تطابق المختارة، أو صمت) تنتقل إلى احتياط المتصفح
+  // نتيجة مرفوضة (لغة لا تطابق المختارة، أو صمت) تُعاد كفشل ليعرض الواجهة رسالة واضحة
   const result = await transcribeWithGroq(file, lang);
   if (result.seconds !== null) {
     await recordUsage({

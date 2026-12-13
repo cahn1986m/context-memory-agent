@@ -37,6 +37,11 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   await prisma.entry.deleteMany({ where: { cycleId } });
   await prisma.checkIn.deleteMany({ where: { cycleId } });
   await prisma.focusCheck.deleteMany({ where: { cycleId } });
+  await prisma.planActivity.deleteMany({ where: { cycleId } });
+
+  // تمرين التنفس يُولَّد فقط إن كان ضمن خطة المريض
+  const plan = await prisma.cycle.findUnique({ where: { id: cycleId }, select: { activeModules: true } });
+  const withBreathing = !!plan?.activeModules.includes("breathing_20s");
 
   const startedAt = new Date(Date.now() - startDaysAgo * DAY_MS);
   await prisma.cycle.update({
@@ -61,12 +66,14 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   const focusChecks: {
     cycleId: string; dayIndex: number; avgReactionMs: number; variabilityMs: number; falseStarts: number;
   }[] = [];
+  const planActivities: { cycleId: string; dayIndex: number; module: string }[] = [];
 
   for (let day = 1; day <= CYCLE_DAYS; day++) {
     const dayStart = startedAt.getTime() + (day - 1) * DAY_MS;
     const sleep = clamp(Math.round(2 + (Math.random() - 0.5) * 2), 1, 3);
     const pressure = clamp(Math.round(2 + (Math.random() - 0.5) * 2), 1, 3);
     checkIns.push({ cycleId, dayIndex: day, sleep, pressure });
+    if (withBreathing && Math.random() < 0.6) planActivities.push({ cycleId, dayIndex: day, module: "breathing_20s" });
 
     // فحص التفاعل: تحسن بطيء مع الأيام، ويزيد زمنه وتذبذبه قليلاً مع نوم ضعيف وضغط مرتفع
     if (Math.random() < 0.7) {
@@ -112,6 +119,7 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
 
   await prisma.checkIn.createMany({ data: checkIns });
   if (focusChecks.length) await prisma.focusCheck.createMany({ data: focusChecks });
+  if (planActivities.length) await prisma.planActivity.createMany({ data: planActivities });
   if (entries.length) await prisma.entry.createMany({ data: entries });
   if (transactions.length) await prisma.transaction.createMany({ data: transactions });
 

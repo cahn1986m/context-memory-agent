@@ -21,10 +21,28 @@ model Cycle {
   consentAt    DateTime? // وقت قبول المريض شاشة الترحيب
   createdAt    DateTime  @default(now())
 
-  checkIns     CheckIn[]
-  entries      Entry[]
-  transactions Transaction[]
-  focusChecks  FocusCheck[]
+  // خطة المتابعة التي يختارها الطبيب: وحدات مفعّلة، ومدة، وملاحظة توجيهية قصيرة
+  activeModules String[] @default([])
+  durationDays  Int      @default(30)
+  focusNote     String?
+
+  checkIns       CheckIn[]
+  entries        Entry[]
+  transactions   Transaction[]
+  focusChecks    FocusCheck[]
+  planActivities PlanActivity[]
+}
+
+// إنجاز تمرين من خطة المتابعة (مثل تمرين التنفس 20 ثانية): يوم وأيقونة الوحدة فقط
+model PlanActivity {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  dayIndex  Int
+  module    String
+  createdAt DateTime @default(now())
+
+  @@index([cycleId, module, dayIndex])
 }
 
 // فحص تفاعل سريع (15 ثانية): متوسط زمن الاستجابة وتذبذبه وعدد الضغطات المتسرعة. اختياري

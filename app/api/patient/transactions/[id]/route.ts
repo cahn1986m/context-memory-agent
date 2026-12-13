@@ -12,7 +12,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!tx) return NextResponse.json({ error: "errNotFound" }, { status: 404 });
 
   const body = await req.json().catch(() => ({}));
-  const data: { kind?: string; amount?: number; category?: string } = {};
+  const data: { kind?: string; amount?: number; category?: string; note?: string } = {};
+  if (typeof body.note === "string" && body.note.trim()) data.note = body.note.trim().slice(0, 2000);
   if (body.kind === "expense" || body.kind === "income") data.kind = body.kind;
   if (body.amount !== undefined) {
     const n = Number(body.amount);

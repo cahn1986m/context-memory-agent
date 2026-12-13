@@ -18,6 +18,7 @@ export async function GET() {
       reportSentAt: c.reportSentAt?.toISOString() ?? null,
       checkInDays: c._count.checkIns,
       entryCount: c._count.entries,
+      plan: { activeModules: c.activeModules, durationDays: c.durationDays, focusNote: c.focusNote },
     })),
   });
 }

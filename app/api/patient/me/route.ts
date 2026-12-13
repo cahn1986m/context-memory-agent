@@ -23,6 +23,8 @@ export async function GET(req: NextRequest) {
     totalDays: 30,
     daysLeft: daysLeft(cycle.endsAt, now),
     todayCheckIn: checkIn ? { sleep: checkIn.sleep, pressure: checkIn.pressure } : null,
+    // خطة المتابعة: الوحدات المفعّلة والمدة والملاحظة التوجيهية فقط
+    plan: { activeModules: cycle.activeModules, durationDays: cycle.durationDays, focusNote: cycle.focusNote },
     entries: entries.map((e) => ({
       id: e.id,
       dayIndex: e.dayIndex,

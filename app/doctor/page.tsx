@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { LangToggle } from "@/components/LangToggle";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key, type Lang } from "@/lib/i18n";
+import { MODULE_IDS, MODULE_KEYS, PLAN_DURATIONS, type ModuleId } from "@/lib/plan";
 
 type CycleRow = {
   code: string;
@@ -15,7 +16,156 @@ type CycleRow = {
   reportSentAt: string | null;
   checkInDays: number;
   entryCount: number;
+  plan: { activeModules: string[]; durationDays: number; focusNote: string | null };
 };
+
+/** مكتبة وحدات خطة المتابعة: يختار الطبيب الوحدات والمدة والملاحظة لكل مريض ويحفظها بنقرة */
+function CarePlanEditor({ cycles, lang, onSaved }: { cycles: CycleRow[]; lang: Lang; onSaved: () => void }) {
+  const tt = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
+  const [code, setCode] = useState("");
+  const [mods, setMods] = useState<ModuleId[]>([]);
+  const [duration, setDuration] = useState<number>(30);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const current = cycles.find((c) => c.code === code) ?? cycles[0] ?? null;
+
+  // عند اختيار مريض آخر نحمّل خطته الحالية في النموذج
+  useEffect(() => {
+    if (!current) return;
+    setCode(current.code);
+    setMods(current.plan.activeModules as ModuleId[]);
+    setDuration(current.plan.durationDays);
+    setNote(current.plan.focusNote ?? "");
+    setSaved(false);
+    setErr(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.code]);
+
+  function toggle(m: ModuleId) {
+    setSaved(false);
+    setMods((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
+  }
+
+  async function save() {
+    if (!current) return;
+    setSaving(true);
+    setSaved(false);
+    setErr(null);
+    const res = await fetch(`/api/doctor/cycles/${current.code}/plan`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ activeModules: mods, durationDays: duration, focusNote: note }),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setErr(tt("saveFailed"));
+      return;
+    }
+    setSaved(true);
+    onSaved();
+  }
+
+  return (
+    <section className="card space-y-5">
+      <div className="space-y-1">
+        <h2 className="font-medium text-sage-700">{tt("planSectionTitle")}</h2>
+        <p className="text-sm text-stone-500">{tt("planSectionHelp")}</p>
+      </div>
+
+      {!current ? (
+        <p className="text-sm text-stone-500">{tt("planNoCycle")}</p>
+      ) : (
+        <>
+          <label className="block space-y-1 text-sm">
+            <span className="text-stone-600">{tt("planPickCycle")}</span>
+            <select dir="ltr" className="input font-mono" value={current.code} onChange={(e) => setCode(e.target.value)}>
+              {cycles.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {MODULE_IDS.map((m) => {
+              const on = mods.includes(m);
+              return (
+                <button
+                  type="button"
+                  key={m}
+                  aria-pressed={on}
+                  onClick={() => toggle(m)}
+                  className={`rounded-xl border p-4 text-start transition ${
+                    on ? "border-sage-400 bg-sage-50" : "border-stone-200 bg-white hover:border-stone-300"
+                  }`}
+                >
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="font-medium text-ink">{tt(MODULE_KEYS[m].title)}</span>
+                    <span
+                      className={`mt-0.5 h-4 w-4 shrink-0 rounded border ${
+                        on ? "border-sage-600 bg-sage-600" : "border-stone-300 bg-white"
+                      }`}
+                    />
+                  </span>
+                  <span className="mt-1 block text-xs text-stone-500">{tt(MODULE_KEYS[m].desc)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-sm text-stone-600">{tt("planDuration")}</p>
+            <div className="inline-flex rounded-xl bg-stone-100 p-1 text-sm" role="group">
+              {PLAN_DURATIONS.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={duration === d}
+                  onClick={() => {
+                    setSaved(false);
+                    setDuration(d);
+                  }}
+                  className={`rounded-lg px-4 py-1.5 transition ${
+                    duration === d ? "bg-white text-sage-700 shadow-sm" : "text-stone-600 hover:text-ink"
+                  }`}
+                >
+                  {tt("planDays", { n: d })}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="block space-y-1 text-sm">
+            <span className="text-stone-600">{tt("planNote")}</span>
+            <textarea
+              className="input min-h-[72px]"
+              maxLength={300}
+              value={note}
+              onChange={(e) => {
+                setSaved(false);
+                setNote(e.target.value);
+              }}
+            />
+          </label>
+
+          {mods.length === 0 && <p className="text-xs text-stone-500">{tt("planNoneSelected")}</p>}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn-primary" onClick={save} disabled={saving}>
+              {tt("planSave")}
+            </button>
+            {saved && <span className="text-sm text-sage-700">{tt("planSaved")}</span>}
+            {err && <span className="text-sm text-rose-700">{err}</span>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 function fmtDate(lang: Lang, iso: string | null) {
   return iso
@@ -154,6 +304,8 @@ function DoctorInner() {
       </section>
 
       {notice && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{notice}</p>}
+
+      <CarePlanEditor cycles={cycles} lang={lang} onSaved={load} />
 
       <section className="space-y-3">
         <h2 className="font-medium">{tt("cyclesTitle")}</h2>

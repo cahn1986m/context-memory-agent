@@ -6,6 +6,8 @@ import { PrintButton } from "@/components/PrintButton";
 import { buildClinical, type Compare } from "@/lib/clinical";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
+import { planAdherence, MODULE_KEYS } from "@/lib/plan";
+import { dayIndexOf } from "@/lib/cycle";
 
 export const dynamic = "force-dynamic";
 
@@ -149,6 +151,7 @@ export default async function ReportPage({
       entries: { select: { dayIndex: true, text: true, kind: true, done: true, source: true, createdAt: true } },
       transactions: { select: { dayIndex: true, kind: true, createdAt: true } },
       focusChecks: { select: { dayIndex: true, avgReactionMs: true, variabilityMs: true, falseStarts: true } },
+      planActivities: { select: { dayIndex: true, module: true } },
     },
   });
   if (!cycle) notFound();
@@ -159,6 +162,18 @@ export default async function ReportPage({
     entries: cycle.entries,
     transactions: cycle.transactions,
     focus: cycle.focusChecks,
+  });
+  // التزام خطة المتابعة: نسب أيام فقط للوحدات المفعّلة، بلا نصوص ولا مبالغ
+  const planDays = Math.min(cycle.durationDays, dayIndexOf(cycle.startedAt));
+  const planRows = planAdherence({
+    activeModules: cycle.activeModules,
+    durationDays: cycle.durationDays,
+    dayIndex: dayIndexOf(cycle.startedAt),
+    checkIns: cycle.checkIns,
+    entries: cycle.entries,
+    transactions: cycle.transactions,
+    focusChecks: cycle.focusChecks,
+    planActivities: cycle.planActivities,
   });
   const movedText = c.movedOver10.map((k) => tt(MOVED_KEY[k])).join(", ");
   const sleepLabels = { 3: tt("sleepGood"), 2: tt("sleepFair"), 1: tt("sleepPoor") };
@@ -283,6 +298,19 @@ export default async function ReportPage({
         <p className="text-xs text-stone-500">
           {tt("c7Checks")}: {c.focus.checksRecent}
         </p>
+      </Card>
+
+      <Card title={tt("planReportTitle")}>
+        <p className="text-xs text-stone-500">
+          {tt("planReportLength", { n: cycle.durationDays })} ·{" "}
+          {tt("planReportDays", { n: planDays, total: cycle.durationDays })}
+        </p>
+        {planRows.length === 0 ? (
+          <p className="text-sm text-stone-500">{tt("planReportEmpty")}</p>
+        ) : (
+          planRows.map((row) => <Bar key={row.module} label={tt(MODULE_KEYS[row.module].title)} value={row.rate} />)
+        )}
+        <p className="text-xs text-stone-500">{tt("planReportNote")}</p>
       </Card>
 
       <p className="text-xs text-stone-500">{tt("cSignal")}</p>

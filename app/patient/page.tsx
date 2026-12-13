@@ -40,6 +40,7 @@ type Me = {
   totalDays: number;
   daysLeft: number;
   todayCheckIn: { sleep: number; pressure: number } | null;
+  plan: { activeModules: string[]; durationDays: number; focusNote: string | null };
   entries: Entry[];
   transactions: Tx[];
 };
@@ -322,12 +323,124 @@ function FocusCard({ onSaved }: { onSaved: () => void }) {
   );
 }
 
+const BREATH_PHASE_MS = 5000;
+const BREATH_TOTAL_MS = 20000;
+
+/** تمرين التنفس المنتظم: 20 ثانية، شهيق 5 ثوانٍ وزفير 5 ثوانٍ مرتين. يُحفظ الإكمال فقط */
+function BreathingCard({ onSaved }: { onSaved: () => void }) {
+  const { lang, tt } = useT();
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
+  const startRef = useRef(0);
+  const frameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
+    };
+  }, []);
+
+  async function finish() {
+    const res = await fetch("/api/patient/breathing", { method: "POST" });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setErr(errText(lang, d.error, "saveFailed"));
+      return;
+    }
+    setDone(true);
+    onSaved();
+  }
+
+  function tick() {
+    const ms = Math.min(BREATH_TOTAL_MS, performance.now() - startRef.current);
+    setElapsed(ms);
+    if (ms >= BREATH_TOTAL_MS) {
+      setRunning(false);
+      finish();
+      return;
+    }
+    frameRef.current = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    setErr(null);
+    setDone(false);
+    setElapsed(0);
+    setRunning(true);
+    startRef.current = performance.now();
+    frameRef.current = requestAnimationFrame(tick);
+  }
+
+  const inhale = Math.floor(elapsed / BREATH_PHASE_MS) % 2 === 0;
+
+  return (
+    <section className="card space-y-4">
+      <div>
+        <h2 className="font-medium">{tt("breathTitle")}</h2>
+        <p className="text-sm text-stone-500">{tt("breathHelp")}</p>
+      </div>
+
+      {!running && !done && (
+        <button className="btn-ghost" onClick={start}>
+          {tt("breathStart")}
+        </button>
+      )}
+
+      {running && (
+        <div className="flex flex-col items-center gap-3">
+          <div
+            className="flex h-40 w-40 items-center justify-center rounded-full bg-sage-200 text-sm font-semibold text-sage-700"
+            style={{ transform: `scale(${inhale ? 1.2 : 0.85})`, transition: "transform 1s linear" }}
+          >
+            {tt(inhale ? "breathIn" : "breathOut")}
+          </div>
+          <p className="text-xs text-stone-500">{Math.ceil((BREATH_TOTAL_MS - elapsed) / 1000)} s</p>
+        </div>
+      )}
+
+      {done && (
+        <div className="flex items-center gap-3">
+          <p className="text-sm text-sage-700">{tt("breathDone")}</p>
+          <button className="btn-ghost text-sm" onClick={start}>
+            {tt("breathRestart")}
+          </button>
+        </div>
+      )}
+
+      {err && <p className="text-sm text-rose-700">{err}</p>}
+    </section>
+  );
+}
+
+/** خطة المتابعة الموصوفة: تعرض التمارين التفاعلية التي فعّلها الطبيب فقط، والإدخال الصوتي والنصي يبقى متاحاً دائماً */
+function PlanCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
+  const { tt } = useT();
+  const has = (m: string) => me.plan.activeModules.includes(m);
+  const note = me.plan.focusNote;
+  if (!has("focus_15s") && !has("breathing_20s") && !has("voice_journal") && !note) return null;
+
+  return (
+    <div className="space-y-4">
+      <section className="card space-y-2">
+        <h2 className="font-medium text-sage-700">{tt("planTitle")}</h2>
+        <p className="text-sm text-stone-500">{tt("planHelp")}</p>
+        {note && <p className="rounded-lg bg-sage-50 px-3 py-2 text-sm text-ink">{note}</p>}
+      </section>
+      {has("focus_15s") && <FocusCard onSaved={onSaved} />}
+      {has("breathing_20s") && <BreathingCard onSaved={onSaved} />}
+      {has("voice_journal") && <p className="text-sm text-sage-700">{tt("planVoiceHint")}</p>}
+    </div>
+  );
+}
+
 function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   return (
     <div className="space-y-6">
       <SmartInput onSaved={onSaved} />
       <CheckInRow me={me} onSaved={onSaved} />
-      <FocusCard onSaved={onSaved} />
+      <PlanCard me={me} onSaved={onSaved} />
 
       {/* بطاقتان متساويتان في العرض والارتفاع */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-stretch">
@@ -350,13 +463,15 @@ type ResultItem = {
   person: string | null;
   timing: string | null;
 };
-type SaveResult = { text: string; items: ResultItem[]; via: ResultVia };
+type SaveResult = { text: string; rawTranscript: string | null; items: ResultItem[]; via: ResultVia };
 
 /** بطاقة النتيجة بعد الحفظ: النص المعتمد، والتصنيف، والتفاصيل، مع تصحيح سريع أو حذف */
 function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDismiss: () => void; onSaved: () => void }) {
   const { tt, fmt } = useT();
   const [items, setItems] = useState(result.items);
   const [err, setErr] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   useEffect(() => {
     setItems(result.items);
   }, [result]);
@@ -395,6 +510,22 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
     onSaved();
   }
 
+  // تصحيح سريع لنص البند: الملاحظة/المهمة تحفظ text، والحركة المالية تحفظ note
+  async function saveEdit(it: ResultItem) {
+    const value = draft.trim();
+    if (value.length < 2) return;
+    setErr(null);
+    const body = it.type === "entry" ? { text: value } : { note: value };
+    const res = await fetch(urlOf(it), { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) });
+    if (!res.ok) {
+      setErr(tt("saveFailed"));
+      return;
+    }
+    setItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, text: value } : x)));
+    setEditingId(null);
+    onSaved();
+  }
+
   async function remove(it: ResultItem) {
     setErr(null);
     const res = await fetch(urlOf(it), { method: "DELETE" });
@@ -417,6 +548,11 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
           {tt("dismiss")}
         </button>
       </div>
+      {result.rawTranscript && result.rawTranscript !== result.text && (
+        <p className="text-xs text-stone-500">
+          {tt("rawTranscript")}: <span className="italic text-stone-600">{result.rawTranscript}</span>
+        </p>
+      )}
       <p className="rounded-lg bg-white px-3 py-2 text-sm text-ink">
         <span className="text-xs text-stone-500">{tt("finalText")}: </span>
         {result.text}
@@ -425,8 +561,36 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
         {items.map((it) => (
           <li key={it.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
             <span className="rounded-full bg-sage-100 px-2 py-0.5 text-xs text-sage-700">{labelOf(it)}</span>
-            <span className="min-w-0 flex-1 text-stone-700">{it.text}</span>
-            {detailOf(it) && <span className="text-xs text-stone-500">{detailOf(it)}</span>}
+            {editingId === it.id ? (
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <input
+                  className="input min-w-0 flex-1 py-1"
+                  value={draft}
+                  maxLength={2000}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+                <button onClick={() => saveEdit(it)} className="text-xs text-sage-700 underline underline-offset-2">
+                  {tt("saveItem")}
+                </button>
+                <button onClick={() => setEditingId(null)} className="text-xs text-stone-500 underline underline-offset-2">
+                  {tt("cancelItem")}
+                </button>
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 text-stone-700">{it.text}</span>
+                {detailOf(it) && <span className="text-xs text-stone-500">{detailOf(it)}</span>}
+                <button
+                  onClick={() => {
+                    setEditingId(it.id);
+                    setDraft(it.text ?? "");
+                  }}
+                  className="text-xs text-sage-700 underline underline-offset-2"
+                >
+                  {tt("editItem")}
+                </button>
+              </>
+            )}
             <button onClick={() => toggleKind(it)} className="text-xs text-sage-700 underline underline-offset-2">
               {toggleLabelOf(it)}
             </button>
@@ -475,7 +639,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
       setText(merged);
       setSource("voice");
       setAudio({ blob, mime });
-      await send(merged, "voice", { blob, mime }, "groq");
+      await send(merged, "voice", { blob, mime }, "groq", transcript);
     } catch {
       setAudio(null);
       setMsg({ ok: false, text: tt("transcribeFailed") });
@@ -485,7 +649,13 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   }
 
   // الإرسال: الزر يعود لحالته دائماً (نجاح أو فشل أو انقطاع)
-  async function send(value: string, src: "text" | "voice", rec: { blob: Blob; mime: string } | null, via: ResultVia) {
+  async function send(
+    value: string,
+    src: "text" | "voice",
+    rec: { blob: Blob; mime: string } | null,
+    via: ResultVia,
+    raw: string | null = null,
+  ) {
     setBusy(true);
     setMsg(null);
     try {
@@ -494,6 +664,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         const form = new FormData();
         form.append("text", value);
         form.append("source", src);
+        if (raw) form.append("raw", raw);
         const ext = rec.mime.includes("ogg") ? "ogg" : rec.mime.includes("mp4") ? "m4a" : "webm";
         form.append("audio", new File([rec.blob], `note.${ext}`, { type: rec.mime }));
         res = await fetch("/api/patient/capture", { method: "POST", body: form });
@@ -509,7 +680,12 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         setMsg({ ok: false, text: errText(lang, d.error, "saveFailed") });
         return;
       }
-      setResult({ text: d.result?.text ?? value, items: d.result?.items ?? [], via });
+      setResult({
+        text: d.result?.text ?? value,
+        rawTranscript: d.result?.rawTranscript ?? null,
+        items: d.result?.items ?? [],
+        via,
+      });
       setText("");
       setSource("text");
       setAudio(null);

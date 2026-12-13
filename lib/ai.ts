@@ -24,7 +24,7 @@ export type AiResult = { corrected: string; items: AiItem[] };
 
 const SYSTEM_PROMPT = `You process one short daily-log sentence that a user typed or dictated.
 The sentence may be Arabic, English, or a mix. Speech recognition may have mis-heard words, so:
-- Fix recognition and spelling errors only where you are confident. Keep the user's language and meaning. Never add facts.
+- The input may be a raw speech-to-text transcript. Remove filler words and fix obvious recognition errors only where you are confident. Keep the user's language and meaning. Never add facts or details that are not in the sentence.
 - Split the sentence into every item it contains. One sentence can hold an expense, a task and a note together.
 - "expense" or "income": a money movement. Give the amount as a plain number. Give the ISO 4217 currency code (AED, SAR, USD...) only if the sentence names or clearly implies it. Pick a category: food, transport, bills, health, shopping, or other.
 - "task": something the user still needs to do. "note": anything else worth remembering.

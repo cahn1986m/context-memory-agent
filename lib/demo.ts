@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { CYCLE_DAYS, DAY_MS, newCode } from "./cycle";
 import { simulateCycle } from "./simulate";
+import { DEMO_PLAN } from "./plan";
 
 /** ينشئ دورة تجريبية جديدة بـ30 يوماً من البيانات المحاكاة (لا يمس الدورات الأخرى) */
 export async function createDemoCycle(): Promise<string> {
@@ -14,6 +15,9 @@ export async function createDemoCycle(): Promise<string> {
       isDemo: true,
       startedAt: now,
       endsAt: new Date(now.getTime() + CYCLE_DAYS * DAY_MS),
+      activeModules: DEMO_PLAN.activeModules,
+      durationDays: DEMO_PLAN.durationDays,
+      focusNote: DEMO_PLAN.focusNote,
     },
   });
   await simulateCycle(cycle.id);

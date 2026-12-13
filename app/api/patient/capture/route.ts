@@ -63,11 +63,15 @@ export async function POST(req: NextRequest) {
   if (cycle.status !== "active") return NextResponse.json({ error: "errCycleClosed" }, { status: 403 });
 
   let text = "";
+  let raw: string | null = null;
   let source: "voice" | "text" = "text";
   let audio: File | null = null;
   if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
     const form = await req.formData();
     text = String(form.get("text") ?? "").trim();
+    // النص الخام من Groq كما خرج من التفريغ، قبل تنقيح Claude (يُعاد للعرض فقط ولا يُخزَّن)
+    const rawField = String(form.get("raw") ?? "").trim();
+    raw = rawField ? rawField.slice(0, 2000) : null;
     source = form.get("source") === "voice" ? "voice" : "text";
     const f = form.get("audio");
     if (f instanceof File && f.size > 0) audio = f;
@@ -185,5 +189,5 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ ok: true, created, result: { text: corrected, items } });
+  return NextResponse.json({ ok: true, created, result: { text: corrected, rawTranscript: raw, items } });
 }
