@@ -591,12 +591,14 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
                 </button>
               </>
             )}
-            <button onClick={() => toggleKind(it)} className="text-xs text-sage-700 underline underline-offset-2">
-              {toggleLabelOf(it)}
-            </button>
-            <button onClick={() => remove(it)} className="text-xs text-rose-700 underline underline-offset-2">
-              {tt("deleteItem")}
-            </button>
+            <span className="ms-auto flex items-center gap-3">
+              <button onClick={() => toggleKind(it)} className="text-xs text-sage-700 underline underline-offset-2">
+                {toggleLabelOf(it)}
+              </button>
+              <button onClick={() => remove(it)} className="text-xs text-rose-700 underline underline-offset-2">
+                {tt("deleteItem")}
+              </button>
+            </span>
           </li>
         ))}
       </ul>
@@ -616,9 +618,8 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
   const [transcribing, setTranscribing] = useState(false);
   const [result, setResult] = useState<SaveResult | null>(null);
-  // لغة الصوت يختارها المريض صراحةً (تبدأ بلغة الواجهة)، بدل تخمين Whisper الذي يخطئ مع المقاطع القصيرة
-  const [voiceLangOverride, setVoiceLangOverride] = useState<Lang | null>(null);
-  const voiceLang: Lang = voiceLangOverride ?? lang;
+  // الصوت متاح للإنجليزية فقط. العربية إدخال نصي كامل بلا تسجيل صوتي
+  const voiceAllowed = lang === "en";
   useEffect(() => {
     textRef.current = text;
   }, [text]);
@@ -629,7 +630,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     setMsg(null);
     setTranscribing(true);
     try {
-      const transcript = await transcribeAudio(blob, mime, voiceLang);
+      const transcript = await transcribeAudio(blob, mime, "en");
       if (!transcript) {
         setAudio(null);
         setMsg({ ok: false, text: tt("transcribeFailed") });
@@ -709,30 +710,17 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         <h2 className="font-medium">{tt("addTitle")}</h2>
         <p className="text-sm text-stone-500">{tt("addHelp")}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-xl bg-stone-100 p-1 text-xs" role="group" aria-label="Voice language">
-          {(["en", "ar"] as Lang[]).map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={voiceLang === l}
-              onClick={() => setVoiceLangOverride(l)}
-              className={`rounded-lg px-3 py-1 transition ${
-                voiceLang === l ? "bg-white text-sage-700 shadow-sm" : "text-stone-600 hover:text-ink"
-              }`}
-            >
-              {l === "en" ? t(lang, "english") : t(lang, "arabic")}
-            </button>
-          ))}
+      {voiceAllowed && (
+        <div className="flex flex-wrap items-center gap-3">
+          <VoiceButton
+            lang="en"
+            onStart={() => {
+              baseRef.current = textRef.current;
+            }}
+            onAudio={(blob, mime) => handleRecording(blob, mime)}
+          />
         </div>
-        <VoiceButton
-          lang={voiceLang}
-          onStart={() => {
-            baseRef.current = textRef.current;
-          }}
-          onAudio={(blob, mime) => handleRecording(blob, mime)}
-        />
-      </div>
+      )}
       {audio && <p className="text-sm text-sage-700">{tt("audioAttached")}</p>}
       {transcribing && <p className="animate-pulse text-sm text-sage-700">{tt("transcribing")}</p>}
       <div className="flex gap-2">

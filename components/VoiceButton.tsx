@@ -70,6 +70,9 @@ export function VoiceButton({ lang, onAudio, onStart }: Props) {
     setListening(false);
   }
 
+  // التسجيل الصوتي للإنجليزية فقط. مع العربية لا يظهر الزر إطلاقاً
+  if (lang === "ar") return null;
+
   if (!supported) {
     return <p className="text-xs text-stone-500">{t(lang, "voiceUnsupported")}</p>;
   }
