@@ -59,15 +59,15 @@ If the key is missing, or the request fails or times out (8 seconds), the app si
 
 Because the sentence text leaves the app when the key is set, make sure the welcome screen and your consent process cover this before real patients use it. Run `npx prisma db push` once after pulling this change: it adds a nullable `currency` column to `Transaction`.
 
-## 7. (Optional) Enable Groq Whisper for voice input
+## 7. Enable ElevenLabs speech-to-text for voice input
 
-1. Create an API key at https://console.groq.com.
-2. Locally, set `GROQ_API_KEY="gsk_..."` in `.env`.
-3. On Vercel, add `GROQ_API_KEY` under **Settings → Environment Variables** and redeploy.
+1. Create an API key at https://elevenlabs.io.
+2. Locally, set `ELEVENLABS_API_KEY="..."` in `.env`.
+3. On Vercel, add `ELEVENLABS_API_KEY` under **Settings → Environment Variables** and redeploy.
 
-When the key is set, a voice recording is sent to Groq for transcription with `whisper-large-v3-turbo`. The transcript then goes to Claude (step 6) if that key is also set. The audio itself is still stored in your database as before.
+Voice notes are sent to ElevenLabs Speech-to-Text (`scribe_v1`) in Arabic or English, matching the interface language. The transcript then goes to Claude (step 6) if that key is also set. The audio itself is still stored in your database as before.
 
-If the key is missing, or Groq fails or times out (20 seconds), the app falls back to the browser's speech recognition. The patient sees no error. The browser text stays in the field for the patient to send.
+If the key is missing, the patient sees a clear message that speech-to-text is not set up. If the service fails or times out (25 seconds), the patient sees a retry message and can type the note instead. Nothing is sent from the browser's own speech recognition.
 
 Privacy: the **audio** leaves the app when this key is set. Cover this in the consent process as well.
 

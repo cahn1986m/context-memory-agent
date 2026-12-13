@@ -48,7 +48,12 @@ type Tab = "today" | "log" | "ask";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** تفريغ الصوت عبر /api/transcribe. يعيد null عند الفشل أو عند fallback فيعمل التعرف في المتصفح */
-async function transcribeAudio(blob: Blob, mime: string, lang: Lang): Promise<string | null> {
+/** يرجع النص، أو رمز الخطأ من الخادم (مثل نقص المفتاح) ليعرضه الزر بوضوح */
+async function transcribeAudio(
+  blob: Blob,
+  mime: string,
+  lang: Lang,
+): Promise<{ text: string | null; error: string | null }> {
   const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "webm";
   const form = new FormData();
   form.append("audio", new File([blob], `note.${ext}`, { type: mime }));
@@ -56,9 +61,10 @@ async function transcribeAudio(blob: Blob, mime: string, lang: Lang): Promise<st
   try {
     const res = await fetch("/api/transcribe", { method: "POST", body: form });
     const d = await res.json().catch(() => ({}));
-    return typeof d.text === "string" && d.text.trim() ? d.text.trim() : null;
+    if (typeof d.text === "string" && d.text.trim()) return { text: d.text.trim(), error: null };
+    return { text: null, error: typeof d.error === "string" ? d.error : "errTranscribeFailed" };
   } catch {
-    return null;
+    return { text: null, error: "errTranscribeFailed" };
   }
 }
 
@@ -451,7 +457,7 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
-type ResultVia = "groq" | "typed";
+type ResultVia = "stt" | "typed";
 type ResultItem = {
   id: string;
   type: "entry" | "transaction";
@@ -476,7 +482,7 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
     setItems(result.items);
   }, [result]);
 
-  const viaLabel = result.via === "groq" ? tt("viaGroq") : tt("viaTyped");
+  const viaLabel = result.via === "stt" ? tt("viaStt") : tt("viaTyped");
   const urlOf = (it: ResultItem) => (it.type === "entry" ? `/api/patient/entries/${it.id}` : `/api/patient/transactions/${it.id}`);
 
   function labelOf(it: ResultItem) {
@@ -618,8 +624,6 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
   const [transcribing, setTranscribing] = useState(false);
   const [result, setResult] = useState<SaveResult | null>(null);
-  // الصوت متاح للإنجليزية فقط. العربية إدخال نصي كامل بلا تسجيل صوتي
-  const voiceAllowed = lang === "en";
   useEffect(() => {
     textRef.current = text;
   }, [text]);
@@ -630,17 +634,17 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     setMsg(null);
     setTranscribing(true);
     try {
-      const transcript = await transcribeAudio(blob, mime, "en");
+      const { text: transcript, error } = await transcribeAudio(blob, mime, lang);
       if (!transcript) {
         setAudio(null);
-        setMsg({ ok: false, text: tt("transcribeFailed") });
+        setMsg({ ok: false, text: errText(lang, error, "transcribeFailed") });
         return;
       }
       const merged = [baseRef.current.trim(), transcript].filter(Boolean).join(" ");
       setText(merged);
       setSource("voice");
       setAudio({ blob, mime });
-      await send(merged, "voice", { blob, mime }, "groq", transcript);
+      await send(merged, "voice", { blob, mime }, "stt", transcript);
     } catch {
       setAudio(null);
       setMsg({ ok: false, text: tt("transcribeFailed") });
@@ -699,7 +703,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   }
 
   function submit() {
-    return send(text, source, audio, audio ? "groq" : "typed");
+    return send(text, source, audio, audio ? "stt" : "typed");
   }
 
   const canSend = !busy && !transcribing && (text.trim().length >= 2 || !!audio);
@@ -710,17 +714,15 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         <h2 className="font-medium">{tt("addTitle")}</h2>
         <p className="text-sm text-stone-500">{tt("addHelp")}</p>
       </div>
-      {voiceAllowed && (
-        <div className="flex flex-wrap items-center gap-3">
-          <VoiceButton
-            lang="en"
-            onStart={() => {
-              baseRef.current = textRef.current;
-            }}
-            onAudio={(blob, mime) => handleRecording(blob, mime)}
-          />
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <VoiceButton
+          lang={lang}
+          onStart={() => {
+            baseRef.current = textRef.current;
+          }}
+          onAudio={(blob, mime) => handleRecording(blob, mime)}
+        />
+      </div>
       {audio && <p className="text-sm text-sage-700">{tt("audioAttached")}</p>}
       {transcribing && <p className="animate-pulse text-sm text-sage-700">{tt("transcribing")}</p>}
       <div className="flex gap-2">
