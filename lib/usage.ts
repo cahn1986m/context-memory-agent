@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 
 export type UsageRow = {
-  provider: "groq" | "anthropic";
+  provider: "groq" | "anthropic" | "elevenlabs";
   model: string;
   kind: "transcribe" | "classify";
   seconds?: number;

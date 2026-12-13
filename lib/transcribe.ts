@@ -11,10 +11,13 @@ const ARABIC = /[؀-ۿ]/;
 
 export type SttLang = "ar" | "en";
 
-/** النجاح يحمل النص، والفشل يحمل رمز خطأ مترجماً في الواجهة */
+/**
+ * النجاح يحمل النص، والفشل يحمل رمز خطأ مترجماً في الواجهة.
+ * billed: هل وصل الطلب إلى الخدمة وردّت بنجاح، أي أن الاستهلاك يُفوتَّر حتى لو رُفض النص.
+ */
 export type Transcription =
-  | { ok: true; text: string }
-  | { ok: false; error: "errNoSttKey" | "errTranscribeFailed" };
+  | { ok: true; text: string; billed: true }
+  | { ok: false; error: "errNoSttKey" | "errTranscribeFailed"; billed: boolean };
 
 /** يتحقق أن النص يطابق اللغة المختارة: العربية تحتاج حروفاً عربية، والإنجليزية لا تقبلها */
 export function matchesLanguage(text: string, lang: SttLang): boolean {
@@ -24,7 +27,7 @@ export function matchesLanguage(text: string, lang: SttLang): boolean {
 /** يفرّغ الملف الصوتي باللغة المحددة. بلا المفتاح يُرجع خطأ واضحاً يشير إلى ELEVENLABS_API_KEY */
 export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promise<Transcription> {
   const key = process.env.ELEVENLABS_API_KEY?.trim();
-  if (!key) return { ok: false, error: "errNoSttKey" };
+  if (!key) return { ok: false, error: "errNoSttKey", billed: false };
 
   const form = new FormData();
   form.append("file", file, file.name || "audio.webm");
@@ -43,12 +46,12 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
     });
     if (!res.ok) {
       console.warn("[transcribe] elevenlabs http", res.status);
-      return { ok: false, error: "errTranscribeFailed" };
+      return { ok: false, error: "errTranscribeFailed", billed: false };
     }
     data = (await res.json()) as { text?: unknown };
   } catch {
     console.warn("[transcribe] elevenlabs request failed");
-    return { ok: false, error: "errTranscribeFailed" };
+    return { ok: false, error: "errTranscribeFailed", billed: false };
   }
 
   const raw = typeof data.text === "string" ? data.text : "";
@@ -58,5 +61,7 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
   // تشخيص بدون نص المريض
   console.info("[transcribe]", JSON.stringify({ requested: lang, chars: text.length, scriptOk }));
 
-  return text && scriptOk ? { ok: true, text } : { ok: false, error: "errTranscribeFailed" };
+  return text && scriptOk
+    ? { ok: true, text, billed: true }
+    : { ok: false, error: "errTranscribeFailed", billed: true };
 }

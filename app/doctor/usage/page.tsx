@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { PRICES } from "@/lib/pricing";
+import { PRICES, elevenScribePerHour } from "@/lib/pricing";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
 
@@ -30,8 +30,12 @@ async function aggregate(since?: Date): Promise<Agg[]> {
 function Table({ title, rows, tt }: { title: string; rows: Agg[]; tt: TT }) {
   const total = rows.reduce((s, r) => s + (r._sum.costUsd ?? 0), 0);
   const entries = rows.filter((r) => r.kind === "classify").reduce((s, r) => s + r._count._all, 0);
+  const txRows = rows.filter((r) => r.kind === "transcribe");
+  const txCount = txRows.reduce((s, r) => s + r._count._all, 0);
+  const txCost = txRows.reduce((s, r) => s + (r._sum.costUsd ?? 0), 0);
   const kindLabel = (k: string) => (k === "transcribe" ? tt("uKindTranscribe") : k === "classify" ? tt("uKindClassify") : k);
-  const providerLabel = (p: string) => (p === "groq" ? `${tt("uSpeech")} (Groq)` : tt("uClaude"));
+  const providerLabel = (p: string) =>
+    p === "elevenlabs" ? tt("uEleven") : p === "groq" ? `${tt("uSpeech")} (Groq)` : tt("uClaude");
 
   return (
     <section className="card space-y-3">
@@ -58,7 +62,10 @@ function Table({ title, rows, tt }: { title: string; rows: Agg[]; tt: TT }) {
                     {providerLabel(r.provider)} · {kindLabel(r.kind)}
                   </td>
                   <td className="py-2 text-center">{r._count._all}</td>
-                  <td className="py-2 text-center">{((r._sum.seconds ?? 0) / 60).toFixed(2)}</td>
+                  <td className="py-2 text-center">
+                    {r.provider === "elevenlabs" ? "≈ " : ""}
+                    {((r._sum.seconds ?? 0) / 60).toFixed(2)}
+                  </td>
                   <td className="py-2 text-center">{r._sum.inputTokens ?? 0}</td>
                   <td className="py-2 text-center">{r._sum.outputTokens ?? 0}</td>
                   <td className="py-2 text-end">{usd(r._sum.costUsd ?? 0)}</td>
@@ -77,6 +84,11 @@ function Table({ title, rows, tt }: { title: string; rows: Agg[]; tt: TT }) {
       <p className="text-xs text-stone-500">
         {tt("uAvg", { avg: entries ? usd(total / entries) : "—", n: entries })}
       </p>
+      {txCount > 0 && (
+        <p className="text-xs text-stone-500">
+          {tt("uAvgTx", { avg: usd(txCost / txCount), n: txCount })}
+        </p>
+      )}
     </section>
   );
 }
@@ -114,6 +126,8 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
             o: PRICES.claudeHaikuOutPerMTok,
           })}
         </p>
+        <p>{tt("uPricesEleven", { e: elevenScribePerHour() })}</p>
+        <p>{tt("uEstimateAudio")}</p>
         <p>{tt("uPriceNote")}</p>
         <p>{tt("uEstimate")}</p>
         <p>{tt("uNoLogin")}</p>

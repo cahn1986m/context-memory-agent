@@ -8,13 +8,14 @@ export function parseLang(v: string | null | undefined): Lang {
 
 const en = {
   // عام
-  appName: "Daily Follow-up",
+  appName: "Molahaza",
+  appTagline: "Privacy-First Daily Capture & Behavioral Observation Assistant",
   loading: "Loading...",
   signOut: "Sign out",
   english: "English",
   arabic: "العربية",
   // دخول المريض
-  enterTitle: "Daily Follow-up",
+  enterTitle: "Molahaza",
   enterSubtitle: "Enter the referral code your doctor gave you.",
   referralCode: "Referral code",
   signIn: "Sign in",
@@ -145,7 +146,7 @@ const en = {
   demoReadyBody: "Open the patient portal to try daily logging.",
   createHint: "Creates a new 30-day code for a real patient.",
   demoHint2: "Creates a sample 30-day follow-up with a plan and data.",
-  demoBadge: "Demo",
+  demoBadge: "Demo / بيانات تجريبية",
   patientBadge: "Patient",
   simulateConfirm: "Replace this demo cycle's data with 30 new simulated days?",
   closeConfirm: "Close this cycle and send its report to the doctor portal? The patient can no longer log.",
@@ -170,7 +171,11 @@ const en = {
   uAvg: "Average per entry: {avg} ({n} entries classified by Claude).",
   uPrices:
     "Prices used (USD): Groq whisper-large-v3-turbo ${p} per hour, minimum {s} seconds per request. Claude Haiku 4.5 ${i} per million input tokens and ${o} per million output tokens.",
-  uPriceNote: "Speech-to-text costs shown are from earlier Groq usage. ElevenLabs costs are not tracked yet.",
+  uPriceNote: "Rows marked Groq come from earlier usage before the switch to ElevenLabs.",
+  uEleven: "ElevenLabs Scribe",
+  uAvgTx: "Average per transcription: {avg} ({n} transcriptions).",
+  uPricesEleven: "ElevenLabs Scribe: ${e} per audio hour (official pricing page, estimate).",
+  uEstimateAudio: "Audio minutes for ElevenLabs are estimated from file size, not measured. Rows marked ≈ are estimates.",
   uEstimate: "These are estimates. Confirm them against your provider billing dashboards.",
   uNoLogin: "This page has no login, like the doctor portal. Do not make it public with real patient data.",
   uSpeech: "Speech-to-text",
@@ -359,12 +364,13 @@ const en = {
 };
 
 const ar: typeof en = {
-  appName: "متابعة يومية",
+  appName: "ملاحظة",
+  appTagline: "مساعد الملاحظة اليومية والمتابعة السلوكية — بخصوصية تامة",
   loading: "جارٍ التحميل...",
   signOut: "خروج",
   english: "English",
   arabic: "العربية",
-  enterTitle: "متابعة يومية",
+  enterTitle: "ملاحظة",
   enterSubtitle: "أدخل كود الإحالة الذي أعطاك إياه طبيبك.",
   referralCode: "كود الإحالة",
   signIn: "دخول",
@@ -490,7 +496,7 @@ const ar: typeof en = {
   demoReadyBody: "افتح بوابة المريض لتجربة التسجيل اليومي.",
   createHint: "ينشئ كود متابعة جديداً لمريض حقيقي لمدة 30 يوماً.",
   demoHint2: "ينشئ متابعة تجريبية لـ 30 يوماً مع خطة وبيانات.",
-  demoBadge: "ديمو",
+  demoBadge: "Demo / بيانات تجريبية",
   patientBadge: "مريض",
   simulateConfirm: "هل تستبدل بيانات دورة الديمو هذه بـ 30 يوماً محاكياً جديداً؟",
   closeConfirm: "هل تغلق الدورة وترسل تقريرها إلى بوابة الطبيب؟ لن يتمكن المريض من التسجيل بعد ذلك.",
@@ -515,7 +521,11 @@ const ar: typeof en = {
   uAvg: "متوسط التكلفة لكل إدخال: {avg} ({n} إدخالاً صنّفها Claude).",
   uPrices:
     "الأسعار المستخدمة (دولار): Groq whisper-large-v3-turbo ‏${p} للساعة، بحد أدنى {s} ثوانٍ لكل طلب. Claude Haiku 4.5 ‏${i} لكل مليون توكن دخل و‏${o} لكل مليون توكن خرج.",
-  uPriceNote: "تكاليف تفريغ الصوت المعروضة من استهلاك Groq السابق. تكاليف ElevenLabs غير مسجّلة بعد.",
+  uPriceNote: "الصفوف المكتوب عليها Groq تعود إلى استهلاك سابق قبل التحول إلى ElevenLabs.",
+  uEleven: "ElevenLabs Scribe",
+  uAvgTx: "متوسط التكلفة لكل تفريغ: {avg} ({n} تفريغاً).",
+  uPricesEleven: "ElevenLabs Scribe: ‏${e} للساعة من الصوت (صفحة الأسعار الرسمية، تقدير).",
+  uEstimateAudio: "دقائق الصوت لـ ElevenLabs تقديرية من حجم الملف وليست مقاسة. الصفوف المعلَّمة بـ ≈ تقديرية.",
   uEstimate: "هذه تقديرات. راجعها على لوحات الفوترة لدى المزوّدين.",
   uNoLogin: "هذه الصفحة بلا تسجيل دخول كبوابة الطبيب. لا تنشرها علناً مع بيانات مرضى حقيقية.",
   uSpeech: "تفريغ الصوت",

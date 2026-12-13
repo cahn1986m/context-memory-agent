@@ -137,6 +137,7 @@ function PatientInner() {
       <main className="space-y-6">
         <header className="flex items-center justify-between gap-2">
           <div>
+            <p className="text-xs font-medium text-sage-600">{tt("appName")}</p>
             <h1 className="text-xl font-semibold text-sage-700">{tt("myFollowUp")}</h1>
             <p className="text-sm text-stone-500">
               {closed

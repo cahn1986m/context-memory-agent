@@ -275,6 +275,7 @@ function DoctorInner() {
     <main className="space-y-6" dir={lang === "ar" ? "rtl" : "ltr"}>
       <header className="flex items-start justify-between gap-3">
         <div className="space-y-1">
+          <p className="text-xs font-medium text-sage-600">{tt("appName")}</p>
           <h1 className="text-2xl font-semibold text-sage-700">{tt("doctorTitle")}</h1>
           <p className="text-sm text-stone-500">{tt("doctorSubtitle")}</p>
         </div>

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cycleFromRequest } from "@/lib/session";
 import { MAX_AUDIO_BYTES } from "@/lib/limits";
-import { transcribeWithElevenLabs, type SttLang } from "@/lib/transcribe";
+import { transcribeWithElevenLabs, STT_MODEL, type SttLang } from "@/lib/transcribe";
+import { elevenCost, estimateSecondsFromBytes } from "@/lib/pricing";
+import { recordUsage } from "@/lib/usage";
 
 export const maxDuration = 30;
 
@@ -36,6 +38,19 @@ export async function POST(req: NextRequest) {
   }
 
   const result = await transcribeWithElevenLabs(file, lang);
+
+  // تسجيل الاستهلاك: أرقام فقط. المدة تقديرية من حجم الملف، ولا يفشل التفريغ إن تعذّر التسجيل
+  if (result.billed) {
+    const seconds = estimateSecondsFromBytes(file.size, file.type);
+    await recordUsage({
+      provider: "elevenlabs",
+      model: STT_MODEL,
+      kind: "transcribe",
+      seconds,
+      costUsd: elevenCost(seconds),
+    });
+  }
+
   if (!result.ok) {
     const status = result.error === "errNoSttKey" ? 503 : 502;
     return NextResponse.json({ error: result.error }, { status });

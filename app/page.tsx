@@ -63,6 +63,7 @@ function EntryInner() {
 
       <header className="text-center">
         <h1 className="text-2xl font-semibold text-sage-700">{tt("enterTitle")}</h1>
+        <p className="mt-1 text-sm text-stone-500">{tt("appTagline")}</p>
         <p className="mt-2 text-stone-600">{tt("enterSubtitle")}</p>
         <p className="mt-1 text-sm text-stone-500">{tt("entryPortals")}</p>
       </header>

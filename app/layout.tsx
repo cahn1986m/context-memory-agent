@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Daily Follow-up",
-  description: "A calm daily follow-up for work context and sleep. English and Arabic.",
+  title: "ملاحظة | Molahaza",
+  description:
+    "مساعد الملاحظة اليومية والمتابعة السلوكية — بخصوصية تامة | Privacy-First Daily Capture & Behavioral Observation Assistant",
 };
 
 // الإنجليزية هي الافتراضية، والعربية تُفعَّل بزر التبديل (?lang=ar) مع اتجاه RTL
