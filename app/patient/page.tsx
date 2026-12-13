@@ -338,7 +338,7 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
-type ResultVia = "groq" | "browser" | "typed";
+type ResultVia = "groq" | "typed";
 type ResultItem = {
   id: string;
   type: "entry" | "transaction";
@@ -361,7 +361,7 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
     setItems(result.items);
   }, [result]);
 
-  const viaLabel = result.via === "groq" ? tt("viaGroq") : result.via === "browser" ? tt("viaBrowser") : tt("viaTyped");
+  const viaLabel = result.via === "groq" ? tt("viaGroq") : tt("viaTyped");
   const urlOf = (it: ResultItem) => (it.type === "entry" ? `/api/patient/entries/${it.id}` : `/api/patient/transactions/${it.id}`);
 
   function labelOf(it: ResultItem) {
@@ -450,9 +450,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const textRef = useRef("");
   const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
-  const fallbackRef = useRef("");    // نص Web Speech للتسجيل الحالي (احتياط صامت، لا يُعرض أثناء الكلام)
   const [transcribing, setTranscribing] = useState(false);
-  const [sttVia, setSttVia] = useState<ResultVia | null>(null);
   const [result, setResult] = useState<SaveResult | null>(null);
   // لغة الصوت يختارها المريض صراحةً (تبدأ بلغة الواجهة)، بدل تخمين Whisper الذي يخطئ مع المقاطع القصيرة
   const [voiceLangOverride, setVoiceLangOverride] = useState<Lang | null>(null);
@@ -461,26 +459,26 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     textRef.current = text;
   }, [text]);
 
-  // بعد إيقاف التسجيل: نفرّغ الصوت بلغة الواجهة. إن عاد نص من Groq نرسله مباشرة إلى Claude،
-  // وإن رجع الاحتياط ينقل نص المتصفح إلى الحقل ليعدّله المستخدم ويرسله يدوياً
+  // بعد إيقاف التسجيل: التفريغ حصرياً عبر Groq Whisper. عند النجاح نرسل مباشرة،
+  // وعند الفشل (بدون مفتاح، أو صوت قصير/غير واضح، أو خطأ شبكة) نعرض رسالة واضحة ونترك الكتابة اليدوية
   async function handleRecording(blob: Blob, mime: string) {
-    setAudio({ blob, mime });
-    setSttVia(null);
+    setMsg(null);
     setTranscribing(true);
     try {
-      const groq = await transcribeAudio(blob, mime, voiceLang);
-      if (groq) {
-        const merged = [baseRef.current.trim(), groq].filter(Boolean).join(" ");
-        setText(merged);
-        setSource("voice");
-        setSttVia("groq");
-        await send(merged, "voice", { blob, mime }, "groq");
-      } else {
-        const fallback = [baseRef.current.trim(), fallbackRef.current.trim()].filter(Boolean).join(" ");
-        setText(fallback);
-        setSource("voice");
-        setSttVia("browser");
+      const transcript = await transcribeAudio(blob, mime, voiceLang);
+      if (!transcript) {
+        setAudio(null);
+        setMsg({ ok: false, text: tt("transcribeFailed") });
+        return;
       }
+      const merged = [baseRef.current.trim(), transcript].filter(Boolean).join(" ");
+      setText(merged);
+      setSource("voice");
+      setAudio({ blob, mime });
+      await send(merged, "voice", { blob, mime }, "groq");
+    } catch {
+      setAudio(null);
+      setMsg({ ok: false, text: tt("transcribeFailed") });
     } finally {
       setTranscribing(false);
     }
@@ -515,7 +513,6 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
       setText("");
       setSource("text");
       setAudio(null);
-      setSttVia(null);
       onSaved();
     } catch {
       setMsg({ ok: false, text: tt("saveFailed") });
@@ -525,7 +522,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   }
 
   function submit() {
-    return send(text, source, audio, audio ? sttVia ?? "browser" : "typed");
+    return send(text, source, audio, audio ? "groq" : "typed");
   }
 
   const canSend = !busy && !transcribing && (text.trim().length >= 2 || !!audio);
@@ -556,17 +553,11 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
           lang={voiceLang}
           onStart={() => {
             baseRef.current = textRef.current;
-            fallbackRef.current = "";
-          }}
-          onText={(s) => {
-            // لا نكتب في الحقل أثناء التسجيل، فقط نحتفظ بالنص الاحتياطي
-            fallbackRef.current = [fallbackRef.current, s].filter(Boolean).join(" ");
           }}
           onAudio={(blob, mime) => handleRecording(blob, mime)}
         />
       </div>
       {audio && <p className="text-sm text-sage-700">{tt("audioAttached")}</p>}
-      {sttVia === "browser" && <p className="text-xs text-amber-700">{tt("viaBrowser")}</p>}
       {transcribing && <p className="animate-pulse text-sm text-sage-700">{tt("transcribing")}</p>}
       <div className="flex gap-2">
         <input

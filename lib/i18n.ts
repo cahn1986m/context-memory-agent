@@ -43,6 +43,7 @@ const en = {
   welcomeP4:
     "Your voice and text may be processed by AI services (Anthropic Claude and Groq Whisper) only to organize your day. Recordings, notes and financial details are never shared with your doctor, who sees aggregated counts only.",
   transcribing: "Transcribing...",
+  transcribeFailed: "Could not transcribe audio, please try again or type your note.",
   listening: "Listening...",
   savedResult: "Saved",
   finalText: "Final text",
@@ -302,6 +303,7 @@ const ar: typeof en = {
   welcomeP4:
     "قد تُعالج تسجيلاتك الصوتية ونصوصك عبر خدمات ذكاء اصطناعي (Claude وGroq) لتنظيم يومك فقط. لا تُشارك التسجيلات أو النصوص أو تفاصيلك المالية مع طبيبك أبداً، فهو يرى مؤشرات مجمّعة فقط.",
   transcribing: "جارٍ تحويل الصوت...",
+  transcribeFailed: "تعذّر تحويل الصوت، حاول مرة أخرى أو اكتب النص يدوياً",
   listening: "جارٍ الاستماع...",
   savedResult: "تم الحفظ",
   finalText: "النص المعتمد",

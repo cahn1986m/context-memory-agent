@@ -2,57 +2,34 @@
 
 import { useEffect, useRef, useState } from "react";
 import { t, type Lang } from "@/lib/i18n";
-import { recognitionLocale } from "@/lib/speech";
 
 type Props = {
   lang: Lang;
-  /** النص النهائي الذي التقطه التعرف على الكلام */
-  onText: (text: string) => void;
-  /** التسجيل الصوتي الفعلي عند الإيقاف (يُحفظ مع الملاحظة) */
+  /** التسجيل الصوتي الفعلي عند الإيقاف، يُرسل إلى /api/transcribe (Groq Whisper) */
   onAudio?: (blob: Blob, mime: string) => void;
-  /** يُستدعى عند بدء التسجيل (قبل أي نص من التعرف في المتصفح) */
+  /** يُستدعى عند بدء التسجيل */
   onStart?: () => void;
 };
-
-type RecognitionLike = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: any) => void) | null;
-  onerror: ((e: any) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-
-function getRecognitionCtor(): (new () => RecognitionLike) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as any;
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-}
 
 function canRecordAudio(): boolean {
   return typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
 }
 
 /**
- * زر التسجيل: يلتقط الصوت الفعلي (MediaRecorder) ويحوّل الكلام إلى نص (Web Speech API) معاً.
- * إن لم يتوفر أحدهما يعمل الآخر، وإن لم يتوفر الاثنان يبقى الكتابة النصية متاحة.
+ * زر التسجيل: يلتقط الصوت الفعلي فقط (MediaRecorder).
+ * التفريغ يتم حصرياً عبر Groq Whisper من جهة الخادم، ولا يُستخدم أي تعرف صوتي في المتصفح.
  */
-export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
+export function VoiceButton({ lang, onAudio, onStart }: Props) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const recRef = useRef<RecognitionLike | null>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
-    setSupported(!!getRecognitionCtor() || canRecordAudio());
+    setSupported(canRecordAudio());
     return () => {
-      recRef.current?.abort();
       if (mediaRef.current && mediaRef.current.state !== "inactive") mediaRef.current.stop();
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
@@ -63,73 +40,33 @@ export function VoiceButton({ lang, onText, onAudio, onStart }: Props) {
     chunksRef.current = [];
     onStart?.();
 
-    if (canRecordAudio() && onAudio) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        streamRef.current = stream;
-        const rec = new MediaRecorder(stream);
-        rec.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
-        };
-        rec.onstop = () => {
-          const mime = (rec.mimeType || "audio/webm").split(";")[0];
-          const blob = new Blob(chunksRef.current, { type: mime });
-          streamRef.current?.getTracks().forEach((t) => t.stop());
-          streamRef.current = null;
-          if (blob.size > 0) onAudio(blob, mime);
-        };
-        rec.start();
-        mediaRef.current = rec;
-      } catch {
-        setError(t(lang, "micUnavailable"));
-      }
+    if (!canRecordAudio() || !onAudio) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        const mime = (rec.mimeType || "audio/webm").split(";")[0];
+        const blob = new Blob(chunksRef.current, { type: mime });
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        if (blob.size > 0) onAudio(blob, mime);
+      };
+      rec.start();
+      mediaRef.current = rec;
+      setListening(true);
+    } catch {
+      setError(t(lang, "micUnavailable"));
     }
-
-    const Ctor = getRecognitionCtor();
-    if (Ctor) {
-      const rec = new Ctor();
-      rec.lang = recognitionLocale(lang);
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.onresult = (e: any) => {
-        // النتائج المؤقتة لا تُعرض: نمرر النهائية فقط، والواجهة تحتفظ بها داخلياً
-        let finalText = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
-          if (r.isFinal) finalText += r[0].transcript;
-        }
-        if (finalText.trim()) onText(finalText.trim());
-      };
-      rec.onerror = (e: any) => {
-        if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
-          setError(t(lang, "micDenied"));
-        } else if (e?.error !== "no-speech" && e?.error !== "aborted") {
-          setError(t(lang, "voiceFailed"));
-        }
-      };
-      rec.onend = () => {
-        stopRecorder();
-        setListening(false);
-      };
-      try {
-        rec.start();
-        recRef.current = rec;
-      } catch {
-        setError(t(lang, "voiceFailed"));
-      }
-    }
-
-    setListening(true);
-  }
-
-  function stopRecorder() {
-    if (mediaRef.current && mediaRef.current.state !== "inactive") mediaRef.current.stop();
-    mediaRef.current = null;
   }
 
   function stop() {
-    recRef.current?.stop();
-    stopRecorder();
+    const rec = mediaRef.current;
+    mediaRef.current = null;
+    if (rec && rec.state !== "inactive") rec.stop();
     setListening(false);
   }
 
