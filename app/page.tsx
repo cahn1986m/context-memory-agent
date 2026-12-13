@@ -52,7 +52,7 @@ function EntryInner() {
       setError(tt("resetFailed"));
       return;
     }
-    router.push(`/doctor?lang=${lang}`);
+    router.push(`/doctor?lang=${lang}&demo=1`);
   }
 
   return (
@@ -64,6 +64,7 @@ function EntryInner() {
       <header className="text-center">
         <h1 className="text-2xl font-semibold text-sage-700">{tt("enterTitle")}</h1>
         <p className="mt-2 text-stone-600">{tt("enterSubtitle")}</p>
+        <p className="mt-1 text-sm text-stone-500">{tt("entryPortals")}</p>
       </header>
 
       <section className="card space-y-3 border-sage-300 bg-sage-50/60 text-center">

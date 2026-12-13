@@ -11,6 +11,7 @@ export async function GET() {
   return NextResponse.json({
     cycles: cycles.map((c) => ({
       code: c.code,
+      isDemo: c.isDemo,
       status: c.status,
       startedAt: c.startedAt.toISOString(),
       endsAt: c.endsAt.toISOString(),

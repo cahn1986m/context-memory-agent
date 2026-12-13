@@ -188,12 +188,11 @@ function Welcome({ onAccept }: { onAccept: () => void }) {
         <LangToggle lang={lang} />
       </div>
       <h1 className="text-xl font-semibold text-sage-700">{tt("welcomeTitle")}</h1>
-      <div className="space-y-4 text-start leading-loose text-stone-700">
-        <p>{tt("welcomeP1")}</p>
-        <p>{tt("welcomeP2")}</p>
-        <p>{tt("welcomeP3")}</p>
-        <p>{tt("welcomeP4")}</p>
-      </div>
+      <ul className="list-disc space-y-3 ps-6 text-start leading-relaxed text-stone-700">
+        <li>{tt("welcomeP1")}</li>
+        <li>{tt("welcomeP2")}</li>
+        <li>{tt("welcomeP3")}</li>
+      </ul>
       <button className="btn-primary px-8" onClick={onAccept}>
         {tt("startNow")}
       </button>
@@ -441,19 +440,45 @@ function PlanCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
+type HomeSection = "today" | "money" | "tasks";
+
+/** الإدخال في الأعلى دائماً، والباقي مقسّم إلى أقسام لتقليل الطول العمودي */
 function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
+  const { tt } = useT();
+  const [section, setSection] = useState<HomeSection>("today");
+  const sections: [HomeSection, string][] = [
+    ["today", tt("secToday")],
+    ["money", tt("secMoney")],
+    ["tasks", tt("secTasks")],
+  ];
+
   return (
     <div className="space-y-6">
       <SmartInput onSaved={onSaved} />
-      <CheckInRow me={me} onSaved={onSaved} />
-      <PlanCard me={me} onSaved={onSaved} />
 
-      {/* بطاقتان متساويتان في العرض والارتفاع */}
-      <RemindersCard me={me} onSaved={onSaved} />
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-stretch">
-        <MoneyCard me={me} onSaved={onSaved} />
-        <TasksCard me={me} onSaved={onSaved} />
-      </div>
+      <nav className="flex gap-2 rounded-2xl bg-stone-100 p-1">
+        {sections.map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setSection(key)}
+            className={`flex-1 rounded-xl px-3 py-2 text-sm transition ${
+              section === key ? "bg-white text-sage-700 shadow-sm" : "text-stone-600 hover:text-ink"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {section === "today" && (
+        <div className="space-y-6">
+          <CheckInRow me={me} onSaved={onSaved} />
+          <PlanCard me={me} onSaved={onSaved} />
+          <RemindersCard me={me} onSaved={onSaved} />
+        </div>
+      )}
+      {section === "money" && <MoneyCard me={me} onSaved={onSaved} />}
+      {section === "tasks" && <TasksCard me={me} onSaved={onSaved} />}
     </div>
   );
 }
@@ -545,10 +570,10 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-sage-200 bg-sage-50/50 p-4">
+    <div className="space-y-3 rounded-xl border-2 border-sage-300 bg-sage-50 p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-medium text-sage-700">{tt("savedResult")}</p>
+          <p className="text-sm font-semibold text-sage-700">✓ {tt("savedResult")}</p>
           <p className="text-xs text-stone-500">{viaLabel}</p>
         </div>
         <button className="text-xs text-stone-500 hover:text-ink" onClick={onDismiss}>

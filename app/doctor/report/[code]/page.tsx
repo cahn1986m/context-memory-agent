@@ -175,13 +175,20 @@ export default async function ReportPage({
     focusChecks: cycle.focusChecks,
     planActivities: cycle.planActivities,
   });
+  const planRated = planRows.map((p) => p.rate).filter((x): x is number => x !== null);
+  const avgPlan = planRated.length ? planRated.reduce((a, b) => a + b, 0) / planRated.length : null;
   const movedText = c.movedOver10.map((k) => tt(MOVED_KEY[k])).join(", ");
   const sleepLabels = { 3: tt("sleepGood"), 2: tt("sleepFair"), 1: tt("sleepPoor") };
   const pressureLabels = { 1: tt("pressureLow"), 2: tt("pressureMedium"), 3: tt("pressureHigh") };
   const locale = lang === "ar" ? "ar" : "en-US";
 
   return (
-    <main className="space-y-6" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
+    <main
+      className="relative left-1/2 -translate-x-1/2 space-y-6"
+      style={{ width: "min(100vw - 2rem, 56rem)" }}
+      dir={lang === "ar" ? "rtl" : "ltr"}
+      lang={lang}
+    >
       <header className="space-y-2">
         <div className="flex items-center justify-between gap-2 print:hidden">
           <Link href={`/doctor?lang=${lang}`} className="text-sm text-stone-500 underline underline-offset-4">
@@ -196,20 +203,24 @@ export default async function ReportPage({
         <p className="text-sm text-stone-500">
           <span dir="ltr" className="font-mono">{cycle.code}</span> ·{" "}
           {cycle.status === "active" ? tt("interim") : tt("cycleClosed")}
-          {cycle.isDemo && ` · ${tt("cDemo")}`}
+          {cycle.isDemo && (
+            <span className="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+              {tt("cDemo")}
+            </span>
+          )}
           {cycle.reportSentAt &&
             ` · ${tt("sentOn", { date: cycle.reportSentAt.toLocaleDateString(locale) })}`}
         </p>
         <p className="text-xs text-stone-500">{tt("reportScope")}</p>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label={tt("statDaysLogged")} value={`${r.checkInDays} / 30`} />
+      <div className="grid grid-cols-3 gap-3">
         <Stat label={tt("statActiveDays")} value={`${r.activeDays} / 30`} />
-        <Stat label={tt("statItemsPerDay")} value={num(r.itemsPerActiveDay)} />
-        <Stat label={tt("statItemsTotal")} value={String(r.itemsTotal)} />
+        <Stat label={tt("taskRate")} value={pct(r.tasks.rate)} />
+        <Stat label={tt("planAvg")} value={pct(avgPlan)} />
       </div>
 
+      <div className="grid gap-6 md:grid-cols-2">
       <Card title={tt("s1")}>
         <Bar label={tt("statActiveDays")} value={r.checkInDays ? r.activeDays / 30 : null} />
         <p className="text-xs text-stone-500">{tt("s1Note")}</p>
@@ -310,10 +321,9 @@ export default async function ReportPage({
         ) : (
           planRows.map((row) => <Bar key={row.module} label={tt(MODULE_KEYS[row.module].title)} value={row.rate} />)
         )}
-        <p className="text-xs text-stone-500">{tt("planReportNote")}</p>
       </Card>
 
-      <p className="text-xs text-stone-500">{tt("cSignal")}</p>
+      </div>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900 print:break-inside-avoid">
         {tt("disclaimer")}

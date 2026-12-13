@@ -11,10 +11,10 @@ export function LangToggle({ lang }: { lang: Lang }) {
   return (
     <button
       type="button"
-      className="btn-ghost text-sm"
+      className="rounded-full border border-sage-300 bg-white px-4 py-1.5 text-sm font-medium text-sage-700 shadow-sm transition hover:bg-sage-50"
       onClick={() => router.replace(`${pathname}?lang=${other}`, { scroll: false })}
     >
-      {other === "ar" ? "العربية" : "English"}
+      ⇄ {other === "ar" ? "العربية" : "English"}
     </button>
   );
 }

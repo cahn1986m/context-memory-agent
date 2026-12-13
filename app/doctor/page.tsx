@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { LangToggle } from "@/components/LangToggle";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key, type Lang } from "@/lib/i18n";
@@ -9,6 +10,7 @@ import { MODULE_IDS, MODULE_KEYS, PLAN_DURATIONS, type ModuleId } from "@/lib/pl
 
 type CycleRow = {
   code: string;
+  isDemo: boolean;
   status: string;
   startedAt: string;
   endsAt: string;
@@ -18,6 +20,12 @@ type CycleRow = {
   entryCount: number;
   plan: { activeModules: string[]; durationDays: number; focusNote: string | null };
 };
+
+function fmtDate(lang: Lang, iso: string | null) {
+  return iso
+    ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+    : "—";
+}
 
 /** مكتبة وحدات خطة المتابعة: يختار الطبيب الوحدات والمدة والملاحظة لكل مريض ويحفظها بنقرة */
 function CarePlanEditor({ cycles, lang, onSaved }: { cycles: CycleRow[]; lang: Lang; onSaved: () => void }) {
@@ -85,6 +93,7 @@ function CarePlanEditor({ cycles, lang, onSaved }: { cycles: CycleRow[]; lang: L
               {cycles.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.code}
+                  {c.isDemo ? ` · ${tt("demoBadge")}` : ""}
                 </option>
               ))}
             </select>
@@ -167,12 +176,6 @@ function CarePlanEditor({ cycles, lang, onSaved }: { cycles: CycleRow[]; lang: L
   );
 }
 
-function fmtDate(lang: Lang, iso: string | null) {
-  return iso
-    ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar" : "en-US", { year: "numeric", month: "short", day: "numeric" })
-    : "—";
-}
-
 export default function DoctorPage() {
   return (
     <Suspense fallback={null}>
@@ -184,10 +187,17 @@ export default function DoctorPage() {
 function DoctorInner() {
   const [lang] = useLang();
   const tt = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
+  const params = useSearchParams();
   const [cycles, setCycles] = useState<CycleRow[]>([]);
   const [newCode, setNewCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // يظهر بعد تحميل الديمو، سواء من بوابة الدخول (?demo=1) أو من هذه الصفحة
+  const [demoReady, setDemoReady] = useState(false);
+
+  useEffect(() => {
+    if (params.get("demo") === "1") setDemoReady(true);
+  }, [params]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/doctor/cycles", { cache: "no-store" });
@@ -206,7 +216,7 @@ function DoctorInner() {
     load();
   }
 
-  // زر "Load 30-Day Demo Data": ينشئ دورة تجريبية جاهزة ويفتحها للمريض في هذا المتصفح
+  // الديمو: ينشئ دورة تجريبية جاهزة بخطة وبيانات، ويسجّل دخول المريض بها في هذا المتصفح
   async function loadDemo() {
     setBusy("demo");
     setNotice(null);
@@ -218,11 +228,15 @@ function DoctorInner() {
       return;
     }
     setNewCode(data.code);
+    setDemoReady(true);
     setNotice(tt("demoCreated", { code: data.code }));
     load();
   }
 
-  async function demo(code: string, action: "simulate" | "close") {
+  // المحاكاة والإغلاق يستبدلان أو ينهيان بيانات المريض، فيُطلب تأكيد قبلهما
+  async function cycleAction(code: string, action: "simulate" | "close") {
+    const question = action === "simulate" ? tt("simulateConfirm") : tt("closeConfirm");
+    if (!window.confirm(question)) return;
     setBusy(code);
     setNotice(null);
     const res = await fetch(`/api/demo/${action}`, {
@@ -252,6 +266,7 @@ function DoctorInner() {
       return;
     }
     setNewCode(data.code);
+    setDemoReady(true);
     setNotice(tt("resetDone", { code: data.code }));
     load();
   }
@@ -266,27 +281,34 @@ function DoctorInner() {
         <LangToggle lang={lang} />
       </header>
 
-      <section className="card space-y-4 border-sage-300 bg-sage-50/60 text-center">
-        <p className="text-sm text-stone-700">{tt("demoHint")}</p>
-        <button className="btn-primary w-full py-3 text-base" onClick={loadDemo} disabled={busy === "demo"}>
-          {busy === "demo" ? tt("demoLoading") : tt("loadDemo")}
-        </button>
-      </section>
-
-      <section className="card space-y-3 border-sage-200 bg-sage-50/60">
-        <h2 className="font-medium text-sage-700">{tt("reportExplainTitle")}</h2>
-        <ul className="list-disc space-y-1 ps-5 text-sm leading-relaxed text-stone-700">
-          <li>{tt("reportExplain1")}</li>
-          <li>{tt("reportExplain2")}</li>
-          <li>{tt("reportExplain3")}</li>
-        </ul>
-        <p className="text-xs text-stone-500">{tt("reportExplainFoot")}</p>
-      </section>
+      {demoReady && (
+        <section className="card flex flex-wrap items-center justify-between gap-3 border-sage-300 bg-sage-50/60">
+          <div className="space-y-0.5">
+            <p className="font-medium text-sage-700">{tt("demoReadyTitle")}</p>
+            <p className="text-sm text-stone-600">{tt("demoReadyBody")}</p>
+          </div>
+          <Link href={`/patient?lang=${lang}`} className="btn-primary">
+            {tt("openPatient")}
+          </Link>
+        </section>
+      )}
 
       <section className="card space-y-4">
-        <button className="btn-primary w-full" onClick={createCycle}>
-          {tt("createCode")}
-        </button>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <button className="btn-primary w-full" onClick={createCycle}>
+              {tt("createCode")}
+            </button>
+            <p className="text-xs text-stone-500">{tt("createHint")}</p>
+          </div>
+          <div className="space-y-2">
+            <button className="btn-ghost w-full" onClick={loadDemo} disabled={busy === "demo"}>
+              {busy === "demo" ? tt("demoLoading") : tt("loadDemo")}
+            </button>
+            <p className="text-xs text-stone-500">{tt("demoHint2")}</p>
+          </div>
+        </div>
+
         {newCode && (
           <div className="rounded-xl bg-sage-50 p-4 text-center">
             <p className="text-sm text-stone-600">{tt("patientCode")}</p>
@@ -296,26 +318,35 @@ function DoctorInner() {
             </button>
           </div>
         )}
-        <div className="border-t border-stone-100 pt-4">
-          <button className="btn-ghost w-full text-sm" onClick={resetDemo} disabled={busy === "reset"}>
-            {tt("resetDemo")}
-          </button>
-        </div>
       </section>
 
       {notice && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{notice}</p>}
 
-      <CarePlanEditor cycles={cycles} lang={lang} onSaved={load} />
-
       <section className="space-y-3">
-        <h2 className="font-medium">{tt("cyclesTitle")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-medium">{tt("cyclesTitle")}</h2>
+          <button
+            className="text-xs text-stone-500 underline underline-offset-4 hover:text-rose-700"
+            onClick={resetDemo}
+            disabled={busy === "reset"}
+          >
+            {tt("resetDemo")}
+          </button>
+        </div>
         {!cycles.length && <p className="card text-center text-stone-500">{tt("noCycles")}</p>}
         {cycles.map((c) => (
           <div key={c.code} className="card space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span dir="ltr" className="font-mono text-lg text-ink">{c.code}</span>
               <span
-                className={`rounded-full px-3 py-1 text-xs ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                  c.isDemo ? "bg-amber-100 text-amber-800" : "bg-stone-100 text-stone-600"
+                }`}
+              >
+                {c.isDemo ? tt("demoBadge") : tt("patientBadge")}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs ${
                   c.status === "active" ? "bg-sage-100 text-sage-700" : "bg-stone-200 text-stone-600"
                 }`}
               >
@@ -328,20 +359,22 @@ function DoctorInner() {
               {c.reportSentAt && ` · ${tt("sentOn", { date: fmtDate(lang, c.reportSentAt) })}`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Link href={`/doctor/report/${c.code}?lang=${lang}`} className="btn-ghost text-sm">
+              <Link href={`/doctor/report/${c.code}?lang=${lang}`} className="btn-primary text-sm">
                 {tt("viewReport")}
               </Link>
+              {c.isDemo && (
+                <button
+                  className="btn-ghost text-sm"
+                  disabled={busy === c.code || c.status !== "active"}
+                  onClick={() => cycleAction(c.code, "simulate")}
+                >
+                  {tt("simulate")}
+                </button>
+              )}
               <button
                 className="btn-ghost text-sm"
                 disabled={busy === c.code || c.status !== "active"}
-                onClick={() => demo(c.code, "simulate")}
-              >
-                {tt("simulate")}
-              </button>
-              <button
-                className="btn-ghost text-sm"
-                disabled={busy === c.code || c.status !== "active"}
-                onClick={() => demo(c.code, "close")}
+                onClick={() => cycleAction(c.code, "close")}
               >
                 {tt("closeCycle")}
               </button>
@@ -350,10 +383,22 @@ function DoctorInner() {
         ))}
       </section>
 
-      <footer className="space-y-2 pt-4 text-center text-sm">
+      <CarePlanEditor cycles={cycles} lang={lang} onSaved={load} />
+
+      <section className="card space-y-2 bg-sage-50/60">
+        <h2 className="text-sm font-medium text-sage-700">{tt("reportExplainTitle")}</h2>
+        <ul className="list-disc space-y-1 ps-5 text-sm text-stone-600">
+          <li>{tt("reportExplain1")}</li>
+          <li>{tt("reportExplain2")}</li>
+          <li>{tt("reportExplain3")}</li>
+        </ul>
+        <p className="text-xs text-stone-500">{tt("reportExplainFoot")}</p>
+      </section>
+
+      <footer className="space-y-2 pt-2 text-center text-sm">
         <div>
-          <Link href="/doctor/usage" className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
-            API usage and cost
+          <Link href={`/doctor/usage?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
+            {tt("uTitle")}
           </Link>
         </div>
         <Link href={`/?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
