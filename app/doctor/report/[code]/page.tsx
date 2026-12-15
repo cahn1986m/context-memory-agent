@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { buildReport, type GroupRow, type Report } from "@/lib/analytics";
 import { PrintButton } from "@/components/PrintButton";
-import { buildClinical, type Compare } from "@/lib/clinical";
+import { buildClinical, MOVE_THRESHOLD, TREND_FROM_DAY, BASELINE_DAYS, type Compare } from "@/lib/clinical";
+import { TrendChart } from "@/components/TrendChart";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
 import { planAdherence, MODULE_KEYS } from "@/lib/plan";
@@ -38,29 +39,63 @@ const RHYTHM_KEY: Record<"morning" | "midday" | "evening" | "late", Key> = {
   late: "c4Late",
 };
 
-/** صف مقارنة: آخر 7 أيام مقابل المرجع */
+/** نص التغيّر: % نسبي للأعداد والأزمنة، نقاط للنسب، وفرق مباشر للأرقام الصغيرة */
+function changeText(c: Compare, tt: TT): string {
+  if (!c.enough) return tt("trendFew");
+  if (c.change === null) return "—";
+  const sign = c.change > 0 ? "+" : c.change < 0 ? "−" : "";
+  const mag = Math.abs(c.change);
+  if (c.unit === "pct") return `${sign}${Math.round(mag)}%`;
+  if (c.unit === "pts") return `${sign}${Math.round(mag)} ${tt("ptsUnit")}`;
+  return `${sign}${mag.toFixed(2)}`;
+}
+
+/** صف مقارنة: آخر 7 أيام، ومع المرجع الجاهز: أول أسبوعين والتغيّر */
 function CmpTable({
   rows,
   tt,
+  showBase,
 }: {
-  rows: { label: string; c: Compare; fmt: (n: number) => string; pts?: boolean }[];
+  rows: { label: string; c: Compare; fmt: (n: number) => string; flag?: boolean }[];
   tt: TT;
+  showBase: boolean;
 }) {
   return (
     <table className="w-full text-sm">
       <thead>
         <tr className="border-b border-stone-200 text-xs text-stone-500">
           <th className="py-2 text-start font-normal">{tt("cColIndicator")}</th>
+          {showBase && <th className="py-2 text-center font-normal">{tt("cColBase")}</th>}
           <th className="py-2 text-center font-normal">{tt("cColRecent")}</th>
+          {showBase && <th className="py-2 text-center font-normal">{tt("cColChange")}</th>}
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => {
-          const { recent } = r.c;
+          const { recent, baseline, change } = r.c;
+          const clear = !!r.flag && change !== null && Math.abs(change) > MOVE_THRESHOLD;
           return (
             <tr key={r.label} className="border-b border-stone-100">
               <td className="py-2 text-start">{r.label}</td>
+              {showBase && <td className="py-2 text-center">{baseline === null ? "—" : r.fmt(baseline)}</td>}
               <td className="py-2 text-center">{recent === null ? "—" : r.fmt(recent)}</td>
+              {showBase && (
+                <td className="py-2 text-center">
+                  <span
+                    dir="ltr"
+                    className={
+                      clear
+                        ? "rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900"
+                        : r.c.enough
+                          ? "text-ink"
+                          : "text-xs text-stone-400"
+                    }
+                    title={clear ? tt("trendClear") : undefined}
+                  >
+                    {changeText(r.c, tt)}
+                  </span>
+                </td>
+              )}
             </tr>
           );
         })}
@@ -177,7 +212,28 @@ export default async function ReportPage({
   });
   const planRated = planRows.map((p) => p.rate).filter((x): x is number => x !== null);
   const avgPlan = planRated.length ? planRated.reduce((a, b) => a + b, 0) / planRated.length : null;
-  const movedText = c.movedOver10.map((k) => tt(MOVED_KEY[k])).join(", ");
+  const movedText = c.movedOver10.map((k) => tt(MOVED_KEY[k])).join(lang === "ar" ? "، " : ", ");
+  const leftToTrend = Math.max(0, TREND_FROM_DAY - c.today);
+  const baselineActive = c.daily.slice(0, BASELINE_DAYS).filter((p) => p.items > 0).length;
+  const trendRows = [
+    { label: tt("trendActive"), c: c.consistency.recentRate, fmt: pctOf, flag: true },
+    { label: tt("taskRate"), c: c.tasks.rate, fmt: pctOf, flag: true },
+    { label: tt("c6Items"), c: c.cadence.itemsPerActiveDay, fmt: f1, flag: true },
+    { label: tt("c5Density"), c: c.notes.perDay, fmt: f1, flag: true },
+    { label: tt("c7Reaction"), c: c.focus.reactionMs, fmt: f0, flag: true },
+    { label: tt("c7Var"), c: c.focus.variabilityMs, fmt: f0, flag: true },
+    { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf, flag: true },
+  ];
+  const chartCommon = {
+    days: c.today,
+    baseWin: c.baseWin,
+    recentWin: c.recentWin,
+    showWindows: c.hasBaseline,
+    legendBase: tt("cColBase"),
+    legendRecent: tt("cColRecent"),
+    legendAvg: tt("chartAvg"),
+    dayLabel: tt("chartDay"),
+  };
   const sleepLabels = { 3: tt("sleepGood"), 2: tt("sleepFair"), 1: tt("sleepPoor") };
   const pressureLabels = { 1: tt("pressureLow"), 2: tt("pressureMedium"), 3: tt("pressureHigh") };
   const locale = lang === "ar" ? "ar" : "en-US";
@@ -219,6 +275,47 @@ export default async function ReportPage({
         <Stat label={tt("taskRate")} value={pct(r.tasks.rate)} />
         <Stat label={tt("planAvg")} value={pct(avgPlan)} />
       </div>
+
+      <section className="card space-y-4 print:break-inside-avoid">
+        <div className="space-y-1">
+          <h2 className="font-medium text-sage-700">{tt("trendTitle")}</h2>
+          {c.hasBaseline && (
+            <p className="text-xs text-stone-500">
+              {tt("trendWindows", { b1: c.baseWin[0], b2: c.baseWin[1], r1: c.recentWin[0], r2: c.recentWin[1] })}
+            </p>
+          )}
+        </div>
+        {c.status === "ready" ? (
+          <p
+            className={
+              c.movedOver10.length
+                ? "rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                : "rounded-xl bg-stone-50 px-4 py-3 text-sm text-ink"
+            }
+          >
+            {c.movedOver10.length ? tt("trendMoved", { list: movedText }) : tt("trendNone")}
+          </p>
+        ) : (
+          <p className="rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">
+            {c.status === "collecting"
+              ? tt("trendCollecting", { left: leftToTrend })
+              : c.status === "gap"
+                ? tt("trendGap", { left: leftToTrend })
+                : tt("trendSparse", { n: baselineActive })}
+          </p>
+        )}
+        {c.hasBaseline && <CmpTable tt={tt} showBase rows={trendRows} />}
+        <div className="grid gap-6 md:grid-cols-2">
+          <TrendChart {...chartCommon} title={tt("chartItems")} mode="bar" values={c.daily.map((p) => p.items)} />
+          <TrendChart
+            {...chartCommon}
+            title={tt("chartReaction")}
+            mode="dot"
+            values={c.daily.map((p) => p.reactionMs)}
+          />
+        </div>
+        <p className="text-xs text-stone-500">{tt("trendNote")}</p>
+      </section>
 
       <div className="grid gap-6 md:grid-cols-2">
       <Card title={tt("s1")}>
@@ -266,7 +363,7 @@ export default async function ReportPage({
 
       <Card title={tt("c3")}>
         <div className="grid grid-cols-2 gap-3">
-          <Stat label={tt("taskRate")} value={pct(c.tasks.rate.recent)} />
+          <Stat label={tt("taskRate")} value={c.tasks.rate.recent === null ? "—" : pctOf(c.tasks.rate.recent)} />
           <Stat label={tt("c3Open")} value={`${c.tasks.openOld} / ${c.tasks.totalOld}`} />
         </div>
       </Card>
@@ -274,11 +371,11 @@ export default async function ReportPage({
       <Card title={tt("c4")}>
         <CmpTable
           tt={tt}
+          showBase={c.hasBaseline}
           rows={(["morning", "midday", "evening", "late"] as const).map((k) => ({
             label: tt(RHYTHM_KEY[k]),
-            c: { recent: c.rhythm[k].recent, baseline: c.rhythm[k].baseline, deltaPct: null },
+            c: c.rhythm[k],
             fmt: pctOf,
-            pts: true,
           }))}
         />
       </Card>
@@ -286,20 +383,26 @@ export default async function ReportPage({
       <Card title={tt("c5")}>
         <CmpTable
           tt={tt}
+          showBase={c.hasBaseline}
           rows={[
             { label: tt("c5Density"), c: c.notes.perDay, fmt: f1 },
-            { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf, pts: true },
+            { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf },
           ]}
         />
       </Card>
 
       <Card title={tt("c6")}>
-        <CmpTable tt={tt} rows={[{ label: tt("c6Items"), c: c.cadence.itemsPerActiveDay, fmt: f1 }]} />
+        <CmpTable
+          tt={tt}
+          showBase={c.hasBaseline}
+          rows={[{ label: tt("c6Items"), c: c.cadence.itemsPerActiveDay, fmt: f1 }]}
+        />
       </Card>
 
       <Card title={tt("c7")}>
         <CmpTable
           tt={tt}
+          showBase={c.hasBaseline}
           rows={[
             { label: tt("c7Reaction"), c: c.focus.reactionMs, fmt: f0 },
             { label: tt("c7Var"), c: c.focus.variabilityMs, fmt: f0 },
@@ -307,7 +410,7 @@ export default async function ReportPage({
           ]}
         />
         <p className="text-xs text-stone-500">
-          {tt("c7Checks")}: {c.focus.checksRecent}
+          {tt("c7Checks")}: {c.hasBaseline ? `${c.focus.checksBaseline} · ${c.focus.checksRecent}` : c.focus.checksRecent}
         </p>
       </Card>
 

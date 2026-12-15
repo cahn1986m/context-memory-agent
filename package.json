@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start -p 3001",
     "db:push": "prisma db push",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

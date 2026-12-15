@@ -1,35 +1,12 @@
 import { prisma } from "./db";
 import { CYCLE_DAYS, DAY_MS } from "./cycle";
 import { extractContext } from "./context";
-
-const TASK_TEXTS = [
-  "Call the supplier at 10am",
-  "Review the monthly sales report before noon",
-  "Send the budget file to Mr. Khalid",
-  "Team meeting with the manager on Thursday",
-  "Prepare the client proposal for next week",
-  "Finish the project timeline this week",
-];
-const NOTE_TEXTS = [
-  "The office was busy today with many meetings",
-  "Still waiting for a reply from finance",
-  "A colleague helped me with the new file",
-  "Needed more focus after lunch",
-];
-const MONEY = [
-  { kind: "expense", amount: 5, category: "food", note: "coffee with colleagues" },
-  { kind: "expense", amount: 12, category: "transport", note: "taxi to the office" },
-  { kind: "expense", amount: 40, category: "bills", note: "internet bill" },
-  { kind: "expense", amount: 25, category: "health", note: "pharmacy" },
-  { kind: "income", amount: 150, category: "other", note: "project payment received" },
-];
-
-const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+import { generateCycleData } from "./simulateData";
 
 /**
  * يولّد بيانات تجريبية لدورة كاملة (30 يوماً) ويستبدل أي بيانات سابقة لها.
- * يشمل: حالة النوم والضغط، والمهام والملاحظات (مع إنجاز المهام)، والحركات المالية.
+ * يشمل: حالة النوم والضغط، والمهام والملاحظات (مع إنجاز المهام)، والحركات المالية،
+ * مع تغيّر تدريجي بعد اليوم 17 حتى يظهر "الاتجاه" في تقرير الطبيب (انظر simulateData.ts).
  * يستخدم createMany لتكون العملية سريعة على قاعدة بيانات سحابية وبيئة serverless.
  */
 export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS - 1) {
@@ -55,73 +32,19 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
     },
   });
 
-  const checkIns: { cycleId: string; dayIndex: number; sleep: number; pressure: number }[] = [];
-  const entries: {
-    cycleId: string; dayIndex: number; text: string; source: string; kind: string; done: boolean;
-    task: string | null; person: string | null; timing: string | null; createdAt: Date;
-  }[] = [];
-  const transactions: {
-    cycleId: string; dayIndex: number; kind: string; amount: number; category: string; note: string; createdAt: Date;
-  }[] = [];
-  const focusChecks: {
-    cycleId: string; dayIndex: number; avgReactionMs: number; variabilityMs: number; falseStarts: number;
-  }[] = [];
-  const planActivities: { cycleId: string; dayIndex: number; module: string }[] = [];
+  const data = generateCycleData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing });
+  // سياق المهام (المهمة، الشخص، التوقيت) يُستخرج من النص كما في الإدخال الحقيقي
+  const entries = data.entries.map((e) => {
+    if (e.kind !== "task") return { ...e, task: null, person: null, timing: null };
+    const ctx = extractContext(e.text);
+    return { ...e, task: ctx.task, person: ctx.person, timing: ctx.timing };
+  });
 
-  for (let day = 1; day <= CYCLE_DAYS; day++) {
-    const dayStart = startedAt.getTime() + (day - 1) * DAY_MS;
-    const sleep = clamp(Math.round(2 + (Math.random() - 0.5) * 2), 1, 3);
-    const pressure = clamp(Math.round(2 + (Math.random() - 0.5) * 2), 1, 3);
-    checkIns.push({ cycleId, dayIndex: day, sleep, pressure });
-    if (withBreathing && Math.random() < 0.6) planActivities.push({ cycleId, dayIndex: day, module: "breathing_20s" });
-
-    // فحص التفاعل: تحسن بطيء مع الأيام، ويزيد زمنه وتذبذبه قليلاً مع نوم ضعيف وضغط مرتفع
-    if (Math.random() < 0.7) {
-      const poorSleep = 3 - sleep;
-      const highPressure = pressure - 2;
-      focusChecks.push({
-        cycleId,
-        dayIndex: day,
-        avgReactionMs: Math.round(390 - day * 0.8 + poorSleep * 25 + highPressure * 20 + (Math.random() - 0.5) * 40),
-        variabilityMs: Math.round(28 + poorSleep * 10 + highPressure * 6 + Math.random() * 12),
-        falseStarts: Math.random() < 0.15 + highPressure * 0.1 ? 1 : 0,
-      });
-    }
-
-    // بعض الأيام بلا نشاط، لتظهر وتيرة استخدام حقيقية
-    if (Math.random() > 0.85) continue;
-
-    // عدد البنود يتأثر قليلاً بالنوم وضغط العمل
-    const items = clamp(Math.round(2 + (sleep - 2) * 0.5 - (pressure - 2) * 0.5 + (Math.random() - 0.5) * 2), 1, 5);
-    for (let k = 0; k < items; k++) {
-      const createdAt = new Date(dayStart + (8 + k) * 3600 * 1000);
-      const roll = Math.random();
-      if (roll < 0.5) {
-        const text = pick(TASK_TEXTS);
-        const ctx = extractContext(text);
-        entries.push({
-          cycleId, dayIndex: day, text, source: "text", kind: "task",
-          // نسبة الإنجاز تتأثر بالنوم وضغط العمل
-          done: Math.random() < clamp(0.6 + 0.1 * (sleep - 2) - 0.1 * (pressure - 2), 0.1, 0.95),
-          task: ctx.task, person: ctx.person, timing: ctx.timing, createdAt,
-        });
-      } else if (roll < 0.75) {
-        entries.push({
-          cycleId, dayIndex: day, text: pick(NOTE_TEXTS), source: "voice", kind: "note", done: false,
-          task: null, person: null, timing: null, createdAt,
-        });
-      } else {
-        const m = pick(MONEY);
-        transactions.push({ cycleId, dayIndex: day, kind: m.kind, amount: m.amount, category: m.category, note: m.note, createdAt });
-      }
-    }
-  }
-
-  await prisma.checkIn.createMany({ data: checkIns });
-  if (focusChecks.length) await prisma.focusCheck.createMany({ data: focusChecks });
-  if (planActivities.length) await prisma.planActivity.createMany({ data: planActivities });
+  await prisma.checkIn.createMany({ data: data.checkIns });
+  if (data.focusChecks.length) await prisma.focusCheck.createMany({ data: data.focusChecks });
+  if (data.planActivities.length) await prisma.planActivity.createMany({ data: data.planActivities });
   if (entries.length) await prisma.entry.createMany({ data: entries });
-  if (transactions.length) await prisma.transaction.createMany({ data: transactions });
+  if (data.transactions.length) await prisma.transaction.createMany({ data: data.transactions });
 
-  return { days: CYCLE_DAYS, entries: entries.length, transactions: transactions.length };
+  return { days: CYCLE_DAYS, entries: entries.length, transactions: data.transactions.length };
 }
