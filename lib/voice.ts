@@ -30,14 +30,15 @@ export type VoiceCall = {
 };
 
 const PROMPT = `You are measuring speech timing in a short voice note. Listen to the audio itself.
+The speaker may talk in Arabic (any dialect) or English. The timing rules are the same for both languages.
 Return ONLY JSON with these fields:
 {"usable": boolean, "speech_seconds": number, "pauses": [number], "filled_pauses": integer, "restarts": integer, "note": string}
 - usable: false if there is no clear speech (silence, noise, music).
 - speech_seconds: time from the first spoken word to the last spoken word, in seconds.
 - pauses: the length in seconds of every silent gap of ${PAUSE_MIN_SEC} second or more BETWEEN words. Do not count silence before the first word or after the last word.
-- filled_pauses: how many hesitation sounds like "um", "uh", "er", "ah", "emm", "aaa", or a drawn-out sound while searching for a word.
+- filled_pauses: how many hesitation sounds like "um", "uh", "er", "ah", "emm", "aaa", Arabic "إممم" or "آآ", or a drawn-out sound while searching for a word.
 - restarts: how many times the speaker stops and starts the same word or phrase again ("I went to the, to the shop").
-- note: at most 15 words, neutral description of how the speech sounds (pace, hesitation). No diagnosis, no medical words, no content of what was said.
+- note: in English, at most 15 words, neutral description of how the speech sounds (pace, hesitation). No diagnosis, no medical words, no content of what was said.
 Measure carefully. Do not guess beyond what you hear.`;
 
 const clampNum = (x: unknown, lo: number, hi: number): number | null => {
