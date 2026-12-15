@@ -20,6 +20,7 @@ export function VoiceMeasure({ lang }: { lang: Lang }) {
   const tt = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [left, setLeft] = useState(0);
   const [err, setErr] = useState(false);
 
   async function run() {
@@ -28,8 +29,9 @@ export function VoiceMeasure({ lang }: { lang: Lang }) {
     try {
       const r = await fetch("/api/doctor/voice-measure", { method: "POST" });
       if (!r.ok) throw new Error();
-      const d = (await r.json()) as { results: Row[] };
+      const d = (await r.json()) as { results: Row[]; left?: number };
       setRows(d.results);
+      setLeft(d.left ?? 0);
     } catch {
       setErr(true);
     } finally {
@@ -53,7 +55,8 @@ export function VoiceMeasure({ lang }: { lang: Lang }) {
         {busy ? tt("vmRunning") : tt("vmRun")}
       </button>
       {err && <p className="text-sm text-amber-800">{tt("vmError")}</p>}
-      {rows && rows.length === 0 && <p className="text-sm">{tt("vmNone")}</p>}
+      {rows && rows.length === 0 && left === 0 && <p className="text-sm">{tt("vmNone")}</p>}
+      {left > 0 && <p className="text-sm text-stone-600">{tt("vmLeft", { n: left })}</p>}
       {rows && rows.length > 0 && (
         <ul className="space-y-2 text-sm">
           {rows.map((r, i) => (

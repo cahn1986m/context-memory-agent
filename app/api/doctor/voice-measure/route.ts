@@ -7,6 +7,7 @@ export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 const MAX_CLIPS = 8;
+const BUDGET_MS = 40000; // يتوقف قبل حد الدالة (60 ث) ويعيد ما قاسه، والباقي بضغطة ثانية
 
 // يقيس بـ Gemini التسجيلات الحقيقية الأحدث التي لم يُقَس صوتها بعد (مثلاً إن فشل القياس وقت الحفظ).
 // يحفظ كل قياس ناجح، ويعيد لكل تسجيل: وقته، والنتيجة أو سبب الفشل. لا يعيد نص المريض ولا صوته.
@@ -35,7 +36,13 @@ export async function POST() {
     note: string | null;
   }[] = [];
 
+  const started = Date.now();
+  let left = 0;
   for (const c of clips) {
+    if (Date.now() - started > BUDGET_MS) {
+      left++;
+      continue;
+    }
     const bytes = Buffer.from(c.data);
     const v = await measureVoice(bytes, c.mime, c.entry.text);
     if (v.usage && v.model) {
@@ -75,5 +82,5 @@ export async function POST() {
     });
   }
 
-  return NextResponse.json({ ok: true, count: clips.length, results });
+  return NextResponse.json({ ok: true, count: clips.length, left, results });
 }

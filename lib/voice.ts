@@ -5,8 +5,9 @@
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 /** نماذج تسمح بها الخطة المجانية حسب صفحة الأسعار، بالترتيب. GEMINI_MODEL يتقدّم عليها إن وُجد */
-export const GEMINI_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
-const TIMEOUT_MS = 25000;
+// flash-lite أولاً: يرد خلال ثوانٍ على الخطة المجانية، بينما 3.6-flash تجاوز المهلة في التجربة الحية
+export const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
+const TIMEOUT_MS = 20000;
 /** Gemini يحسب 32 توكن لكل ثانية صوت */
 const AUDIO_TOKENS_PER_SEC = 32;
 /** أقصر وقفة تُعدّ (ثانية) */

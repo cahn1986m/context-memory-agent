@@ -160,6 +160,7 @@ const en = {
   vmNone: "Every real recording already has a voice check.",
   vmOk: "{wpm} words/min · {p} pauses/min · longest pause {l} s · {f} hesitation sounds · {w} words",
   vmFail: "Not measured:",
+  vmLeft: "{n} more recordings are waiting. Press the button again.",
   mSpeech: "memory markers in speech",
   spTitle: "Memory markers in the patient's own words",
   spIntro:
@@ -606,6 +607,7 @@ const ar: typeof en = {
   vmNone: "كل التسجيلات الحقيقية مفحوصة صوتياً.",
   vmOk: "{wpm} كلمة/دقيقة · {p} وقفة/دقيقة · أطول وقفة {l} ث · {f} صوت تردد · {w} كلمة",
   vmFail: "لم يُقَس:",
+  vmLeft: "بقي {n} تسجيلات. اضغط الزر مرة أخرى.",
   mSpeech: "علامات الذاكرة بالكلام",
   spTitle: "علامات الذاكرة بكلام المريض نفسه",
   spIntro:
