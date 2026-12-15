@@ -1,7 +1,7 @@
 // اختبار بيانات الديمو: لازم يظهر التغيّر عن أول أسبوعين بشكل واضح وثابت، حتى يراه المحكّمون.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateCycleData, generateDemoData, demoDrift } from "../lib/simulateData.ts";
+import { generateCycleData, generateDemoData, demoDrift, seededRandom, DEMO_SEED } from "../lib/simulateData.ts";
 import { buildClinical, isCoherentDecline, VERDICT_KEYS, SPEECH_MIN, type ClinicalInput } from "../lib/clinical.ts";
 import type { SimData } from "../lib/simulateData.ts";
 
@@ -130,4 +130,28 @@ test("demo speech markers: rare in the first two weeks, clearly more in the last
       }
     }
   }
+});
+
+test("fixed demo: every press shows the same moderate patient", () => {
+  const make = (withBreathing: boolean, start: number) =>
+    generateDemoData(
+      { cycleId: "demo", startedAt: new Date(start), days: 30, withBreathing, rand: seededRandom(DEMO_SEED) },
+      (x) => isCoherentDecline(buildClinical(toInput(x))),
+    );
+  const a = make(true, Date.UTC(2026, 10, 16, 4));
+  const b = make(false, Date.UTC(2026, 11, 20, 9));
+  assert.equal(a.tries, 1);
+  // نفس الجمل والأرقام مهما كان يوم الكبسة أو الخطة
+  assert.deepEqual(a.data.entries.map((e) => [e.dayIndex, e.text, e.done]), b.data.entries.map((e) => [e.dayIndex, e.text, e.done]));
+  const c = buildClinical(toInput(a.data));
+  assert.ok(isCoherentDecline(c));
+  const sp = c.speech.any;
+  // تغيّر معتدل وواضح، مش مبالغ
+  assert.ok(sp.baseline! <= 5 && sp.recent! >= 12 && sp.recent! <= 25, `markers ${sp.baseline} -> ${sp.recent}`);
+  assert.ok(c.speech.counts.byKind.repeat.recent >= 2);
+  assert.ok(c.speech.sentencesRecent >= 20);
+  assert.ok(c.tasks.rate.recent! >= 25 && c.tasks.rate.recent! <= 55, `tasks ${c.tasks.rate.recent}`);
+  assert.ok(c.consistency.recentRate.recent! >= 57, `active ${c.consistency.recentRate.recent}`);
+  assert.ok(c.focus.reactionMs.change! >= 12 && c.focus.reactionMs.change! <= 25);
+  assert.ok(c.worse.length >= 5 && c.worse.length <= 7, `worse ${c.worse.length}`);
 });

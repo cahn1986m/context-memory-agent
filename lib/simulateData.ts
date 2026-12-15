@@ -142,7 +142,9 @@ export function generateCycleData(opts: {
     const sleep = clamp(Math.round(2 + (rand() - 0.5) * 2), 1, 3);
     const pressure = clamp(Math.round(2 + (rand() - 0.5) * 2), 1, 3);
     out.checkIns.push({ cycleId, dayIndex: day, sleep, pressure });
-    if (withBreathing && rand() < 0.6) out.planActivities.push({ cycleId, dayIndex: day, module: "breathing_20s" });
+    // الرقم يُسحب دائماً حتى تبقى بقية البيانات نفسها بخطة فيها تنفس أو بدونه (الديمو الثابت)
+    const breathed = rand() < 0.6;
+    if (withBreathing && breathed) out.planActivities.push({ cycleId, dayIndex: day, module: "breathing_20s" });
 
     // فحص التفاعل: تحسّن طفيف بالتعوّد، ويتأثر بالنوم والضغط، ثم يبطؤ ويتذبذب مع التغيّر التدريجي
     if (rand() < 0.7) {
@@ -261,6 +263,24 @@ export function generateCycleData(opts: {
  * يولّد ديمو "متسق القصة": يعيد التوليد حتى يقبله accept (مثلاً isCoherentDecline)،
  * بحد أقصى tries محاولة، ثم يعيد آخر محاولة. التوليد سريع ولا يمس قاعدة البيانات.
  */
+/**
+ * الديمو ثابت: نفس المريض ونفس الأرقام بكل كبسة، حتى لا يرى المحكّم مرة ديمو مبالغاً فيه.
+ * البذرة مختارة لتغيّر معتدل وواضح (انظر الاختبار "fixed demo" في tests/demo.test.ts).
+ */
+export const DEMO_SEED = 1000;
+
+/** مولّد أرقام عشوائية ببذرة ثابتة (mulberry32) لنتائج قابلة للتكرار */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function generateDemoData(
   opts: Parameters<typeof generateCycleData>[0],
   accept: (d: SimData) => boolean,

@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "./db";
 import { CYCLE_DAYS, DAY_MS } from "./cycle";
 import { extractContext } from "./context";
-import { generateDemoData } from "./simulateData";
+import { generateDemoData, seededRandom, DEMO_SEED } from "./simulateData";
 import { buildClinical, isCoherentDecline } from "./clinical";
 
 /**
@@ -39,8 +39,9 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
     },
   });
 
-  // نعيد التوليد حتى تكون القصة متسقة (لا نشاط أعلى مع تراجع مثلاً)، بلا أي كتابة إضافية بالقاعدة
-  const { data } = generateDemoData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing }, (d) =>
+  // بذرة ثابتة: نفس المريض ونفس الأرقام المعتدلة بكل كبسة. فحص الاتساق يبقى كحماية إن تغيّر المولّد
+  const rand = seededRandom(DEMO_SEED);
+  const { data } = generateDemoData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing, rand }, (d) =>
     isCoherentDecline(
       buildClinical({
         checkIns: d.checkIns,
