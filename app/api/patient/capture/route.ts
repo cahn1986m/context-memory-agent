@@ -8,6 +8,7 @@ import { MAX_AUDIO_BYTES } from "@/lib/limits";
 import { understandWithClaude, AI_MODEL, type AiResult } from "@/lib/ai";
 import { claudeCost } from "@/lib/pricing";
 import { recordUsage } from "@/lib/usage";
+import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
 
 export const maxDuration = 30;
 
@@ -104,8 +105,39 @@ export async function POST(req: NextRequest) {
   if (text.length < 2) return NextResponse.json({ error: "errSentenceShort" }, { status: 400 });
   if (text.length > 2000) return NextResponse.json({ error: "errTextLong" }, { status: 400 });
 
+  const day = dayIndexOf(cycle.startedAt);
+
+  // علامات الذاكرة تُقرأ من كلام المريض كما قاله (النص الخام قبل التنقيح إن وُجد)،
+  // مع جمله هو من آخر 3 أيام حتى يُكشف التكرار. لا تُعرض للمريض.
+  const markerText = (raw ?? text).trim();
+  const checkMarkers = markerText.length >= 2 && markerText !== "Voice note";
+  let prior: PriorSentence[] = [];
+  if (checkMarkers) {
+    const recent = await prisma.entry.findMany({
+      where: { cycleId: cycle.id, dayIndex: { gte: day - 2 } },
+      orderBy: { createdAt: "desc" },
+      take: MAX_PRIOR,
+      select: { text: true, dayIndex: true },
+    });
+    prior = recent.reverse().map((e) => ({ text: e.text, daysAgo: day - e.dayIndex }));
+  }
+
   // Claude أولاً (يصحح النص ويفصل العناصر)، وإلا القواعد المحلية. لا يُعرض أي خطأ من الذكاء للمستخدم.
-  const call = await understandWithClaude(text);
+  // فحص العلامات يجري بالتوازي فلا يزيد وقت الانتظار
+  const [call, markerCall] = await Promise.all([
+    understandWithClaude(text),
+    checkMarkers ? detectMarkers(markerText, prior) : Promise.resolve<MarkerCall | null>(null),
+  ]);
+  if (markerCall?.usage) {
+    await recordUsage({
+      provider: "anthropic",
+      model: MARKER_MODEL,
+      kind: "markers",
+      inputTokens: markerCall.usage.inputTokens,
+      outputTokens: markerCall.usage.outputTokens,
+      costUsd: claudeCost(markerCall.usage.inputTokens, markerCall.usage.outputTokens),
+    });
+  }
   const ai: AiResult | null = call.result;
   if (call.usage) {
     await recordUsage({
@@ -119,8 +151,6 @@ export async function POST(req: NextRequest) {
   }
   const plan = ai ? planFromAi(ai) : planLocal(text);
   const corrected = ai ? ai.corrected : text;
-
-  const day = dayIndexOf(cycle.startedAt);
   const created: { type: "transaction" | "entry"; id: string; label: string }[] = [];
   // تفاصيل ما حُفظ لعرضها في بطاقة النتيجة
   const items: {
@@ -175,6 +205,24 @@ export async function POST(req: NextRequest) {
       prisma.audioClip.create({ data: { entryId: entryIds[0], mime, data: Buffer.from(await audio.arrayBuffer()) } }),
       prisma.entry.update({ where: { id: entryIds[0] }, data: { audioMime: mime } }),
     ]);
+  }
+
+  // صف فحص لكل جملة (حتى بلا علامات) ليكون عدد الجمل المفحوصة هو المقام. فشل الحفظ لا يعطّل المريض
+  if (markerCall) {
+    try {
+      await prisma.speechCheck.create({
+        data: {
+          cycleId: cycle.id,
+          entryId: entryIds[0] ?? null,
+          dayIndex: day,
+          source,
+          method: markerCall.method,
+          markers: markerCall.markers,
+        },
+      });
+    } catch {
+      // تجاهل
+    }
   }
 
   for (const t of plan.transactions) {

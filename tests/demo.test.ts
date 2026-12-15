@@ -2,7 +2,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateCycleData, generateDemoData, demoDrift } from "../lib/simulateData.ts";
-import { buildClinical, isCoherentDecline, VERDICT_KEYS } from "../lib/clinical.ts";
+import { buildClinical, isCoherentDecline, VERDICT_KEYS, type ClinicalInput } from "../lib/clinical.ts";
+import type { SimData } from "../lib/simulateData.ts";
+
+/** بيانات الديمو إلى مدخلات التقرير، مع فحوص الكلام */
+const toInput = (d: SimData): ClinicalInput => ({
+  checkIns: d.checkIns,
+  entries: d.entries,
+  transactions: d.transactions,
+  focus: d.focusChecks,
+  speech: d.speechChecks.map((x) => ({ dayIndex: x.dayIndex, kinds: x.markers.map((m) => m.kind) })),
+});
 
 /** مولّد أرقام عشوائية ببذرة ثابتة (mulberry32) لنتائج قابلة للتكرار */
 function seeded(seed: number) {
@@ -35,7 +45,7 @@ test("demo cycles show a visible change from the patient's baseline", () => {
       withBreathing: false,
       rand: seeded(i + 1),
     });
-    const c = buildClinical({ checkIns: d.checkIns, entries: d.entries, transactions: d.transactions, focus: d.focusChecks });
+    const c = buildClinical(toInput(d));
     assert.equal(c.status, "ready");
     if (c.movedOver10.includes("reaction")) reactionMoved++;
     if (c.movedOver10.length >= 2) anyMoved++;
@@ -54,12 +64,14 @@ test("loaded demo always tells one story: nothing improves, reaction gets worse"
     const rand = seeded(1000 + i);
     const { data: d } = generateDemoData(
       { cycleId: "demo", startedAt: new Date(Date.UTC(2026, 0, 1, 4)), days: 30, withBreathing: false, rand },
-      (x) => isCoherentDecline(buildClinical({ ...x, focus: x.focusChecks })),
+      (x) => isCoherentDecline(buildClinical(toInput(x))),
     );
-    const c = buildClinical({ ...d, focus: d.focusChecks });
+    const c = buildClinical(toInput(d));
     assert.ok(isCoherentDecline(c), `run ${i} not coherent`);
     assert.ok(c.worse.includes("reaction"));
     assert.ok(c.worse.length >= 3);
+    assert.ok(c.worse.includes("speech"), `run ${i}: speech markers did not rise`);
+    assert.ok(c.notes.voiceShare.enough, `run ${i}: voice share has too few data`);
     for (const k of VERDICT_KEYS) {
       const cmp = {
         activeRate: c.consistency.recentRate,
@@ -69,8 +81,31 @@ test("loaded demo always tells one story: nothing improves, reaction gets worse"
         reaction: c.focus.reactionMs,
         variability: c.focus.variabilityMs,
         falseStarts: c.focus.falseStarts,
+        speech: c.speech.any,
       }[k];
       assert.equal(cmp.better, false, `run ${i}: ${k} improved`);
+    }
+  }
+});
+
+test("demo speech markers: rare in the first two weeks, clearly more in the last week, quotes are in the text", () => {
+  for (let i = 0; i < 100; i++) {
+    const d = generateCycleData({
+      cycleId: "demo",
+      startedAt: new Date(Date.UTC(2026, 0, 1, 4)),
+      days: 30,
+      withBreathing: false,
+      rand: seeded(5000 + i),
+    });
+    for (const x of d.speechChecks) {
+      if (x.entryIndex === null) {
+        assert.equal(x.markers.length, 0);
+        continue;
+      }
+      const e = d.entries[x.entryIndex];
+      assert.equal(e.dayIndex, x.dayIndex);
+      assert.equal(e.source, x.source);
+      for (const m of x.markers) assert.ok(e.text.includes(m.quote), `quote "${m.quote}" not in "${e.text}"`);
     }
   }
 });

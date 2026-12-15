@@ -71,6 +71,16 @@ If the key is missing, the patient sees a clear message that speech-to-text is n
 
 Privacy: the **audio** leaves the app when this key is set. Cover this in the consent process as well.
 
+## 8. Memory markers in speech
+
+With `ANTHROPIC_API_KEY` set, every sentence is also checked by Claude for four memory-related signs: repeating the same story or question, not finding a word ("that thing"), mixing up the day or date, and breaking off mid-sentence. This runs in parallel with step 6, so the patient does not wait longer.
+
+The request contains the new sentence (the raw transcript for voice), the patient's own sentences from the last 3 days, and today's date and time. It has no referral code, name or audio. Results are stored in the `SpeechCheck` table (one row per sentence, with short quotes) and shown in the doctor report. Without the key, simple word rules are used and the report says so.
+
+Run `npx prisma db push` once after pulling this change: it adds the `SpeechCheck` table. Until then the app keeps working and the report says speech markers are not switched on.
+
+The usage page (`/doctor/usage`) has an accuracy check that runs Claude on synthetic test sentences (`lib/markerEval.ts`). These are written for the check, not taken from patients.
+
 ## Troubleshooting
 
 - **"Invalid code" or database errors after deploy:** check that `DATABASE_URL` is set in Vercel and that you ran `npx prisma db push` against that same Neon database.

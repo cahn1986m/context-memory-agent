@@ -125,3 +125,31 @@ test("compare: small baseline shows a plain difference, not -100%", () => {
   assert.equal(tiny.unit, "abs");
   assert.equal(tiny.moved, false);
 });
+
+test("buildClinical: memory markers in speech compared with the patient's own first two weeks", () => {
+  const input = cycle(30, () => 400, () => true);
+  // يومياً جملتان مفحوصتان: أول أسبوعين بلا علامات تقريباً، وآخر أسبوع نصف الجمل فيها علامة
+  input.speech = [];
+  for (let day = 1; day <= 30; day++) {
+    input.speech.push({ dayIndex: day, kinds: day === 3 ? ["wordFinding"] : [] });
+    input.speech.push({ dayIndex: day, kinds: day >= 24 ? ["repeat", "timeConfusion"] : [] });
+  }
+  const c = buildClinical(input);
+  assert.equal(c.speech.sentencesBaseline, 28);
+  assert.equal(c.speech.sentencesRecent, 14);
+  close(c.speech.any.baseline, (1 / 28) * 100);
+  close(c.speech.any.recent, 50);
+  assert.equal(c.speech.any.unit, "pts");
+  assert.equal(c.speech.any.worse, true);
+  assert.equal(c.speech.byKind.repeat.worse, true);
+  assert.equal(c.speech.byKind.trailing.moved, false);
+  assert.ok(c.worse.includes("speech"));
+  assert.equal(c.daily[25].markers, 1);
+});
+
+test("buildClinical: no speech data means no speech change, not a fake zero", () => {
+  const c = buildClinical(cycle(30, () => 400, () => true));
+  assert.equal(c.speech.any.enough, false);
+  assert.equal(c.speech.any.change, null);
+  assert.ok(!c.worse.includes("speech"));
+});

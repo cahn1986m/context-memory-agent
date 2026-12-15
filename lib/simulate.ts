@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { prisma } from "./db";
 import { CYCLE_DAYS, DAY_MS } from "./cycle";
 import { extractContext } from "./context";
@@ -11,6 +12,11 @@ import { buildClinical, isCoherentDecline } from "./clinical";
  * يستخدم createMany لتكون العملية سريعة على قاعدة بيانات سحابية وبيئة serverless.
  */
 export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS - 1) {
+  try {
+    await prisma.speechCheck.deleteMany({ where: { cycleId } });
+  } catch {
+    // الجدول غير موجود بعد: لا شيء لحذفه
+  }
   await prisma.transaction.deleteMany({ where: { cycleId } });
   await prisma.entry.deleteMany({ where: { cycleId } });
   await prisma.checkIn.deleteMany({ where: { cycleId } });
@@ -36,14 +42,22 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   // نعيد التوليد حتى تكون القصة متسقة (لا نشاط أعلى مع تراجع مثلاً)، بلا أي كتابة إضافية بالقاعدة
   const { data } = generateDemoData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing }, (d) =>
     isCoherentDecline(
-      buildClinical({ checkIns: d.checkIns, entries: d.entries, transactions: d.transactions, focus: d.focusChecks }),
+      buildClinical({
+        checkIns: d.checkIns,
+        entries: d.entries,
+        transactions: d.transactions,
+        focus: d.focusChecks,
+        speech: d.speechChecks.map((x) => ({ dayIndex: x.dayIndex, kinds: x.markers.map((m) => m.kind) })),
+      }),
     ),
   );
   // سياق المهام (المهمة، الشخص، التوقيت) يُستخرج من النص كما في الإدخال الحقيقي
+  // نعطي كل بند رقماً مسبقاً حتى نربط به فحص الكلام (createMany لا يعيد الأرقام)
   const entries = data.entries.map((e) => {
-    if (e.kind !== "task") return { ...e, task: null, person: null, timing: null };
+    const id = randomUUID();
+    if (e.kind !== "task") return { ...e, id, task: null, person: null, timing: null };
     const ctx = extractContext(e.text);
-    return { ...e, task: ctx.task, person: ctx.person, timing: ctx.timing };
+    return { ...e, id, task: ctx.task, person: ctx.person, timing: ctx.timing };
   });
 
   await prisma.checkIn.createMany({ data: data.checkIns });
@@ -51,6 +65,23 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   if (data.planActivities.length) await prisma.planActivity.createMany({ data: data.planActivities });
   if (entries.length) await prisma.entry.createMany({ data: entries });
   if (data.transactions.length) await prisma.transaction.createMany({ data: data.transactions });
+  // فحوص الكلام (علامات الذاكرة). إن لم يكن الجدول موجوداً بعد، يكمل الديمو بدونها
+  if (data.speechChecks.length) {
+    try {
+      await prisma.speechCheck.createMany({
+        data: data.speechChecks.map((x) => ({
+          cycleId: x.cycleId,
+          dayIndex: x.dayIndex,
+          source: x.source,
+          method: "demo",
+          markers: x.markers,
+          entryId: x.entryIndex === null ? null : entries[x.entryIndex].id,
+        })),
+      });
+    } catch {
+      // تجاهل
+    }
+  }
 
   return { days: CYCLE_DAYS, entries: entries.length, transactions: data.transactions.length };
 }

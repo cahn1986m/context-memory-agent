@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { PRICES, elevenScribePerHour } from "@/lib/pricing";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
+import { MarkerEval } from "@/components/MarkerEval";
+import { EVAL_CASES } from "@/lib/markerEval";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +35,14 @@ function Table({ title, rows, tt }: { title: string; rows: Agg[]; tt: TT }) {
   const txRows = rows.filter((r) => r.kind === "transcribe");
   const txCount = txRows.reduce((s, r) => s + r._count._all, 0);
   const txCost = txRows.reduce((s, r) => s + (r._sum.costUsd ?? 0), 0);
-  const kindLabel = (k: string) => (k === "transcribe" ? tt("uKindTranscribe") : k === "classify" ? tt("uKindClassify") : k);
+  const kindLabel = (k: string) =>
+    k === "transcribe"
+      ? tt("uKindTranscribe")
+      : k === "classify"
+        ? tt("uKindClassify")
+        : k === "markers"
+          ? tt("uKindMarkers")
+          : k;
   const providerLabel = (p: string) =>
     p === "elevenlabs" ? tt("uEleven") : p === "groq" ? `${tt("uSpeech")} (Groq)` : tt("uClaude");
 
@@ -116,6 +125,8 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
 
       <Table title={tt("uLast7")} rows={week} tt={tt} />
       <Table title={tt("uAll")} rows={all} tt={tt} />
+
+      <MarkerEval lang={lang} cases={EVAL_CASES.length} />
 
       <section className="card space-y-1 text-xs text-stone-500">
         <p>

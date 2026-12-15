@@ -3,7 +3,16 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { buildReport, type GroupRow, type Report } from "@/lib/analytics";
 import { PrintButton } from "@/components/PrintButton";
-import { buildClinical, TREND_FROM_DAY, BASELINE_DAYS, VERDICT_KEYS, type Compare } from "@/lib/clinical";
+import {
+  buildClinical,
+  TREND_FROM_DAY,
+  BASELINE_DAYS,
+  VERDICT_KEYS,
+  SPEECH_KINDS,
+  type Compare,
+  type SpeechKind,
+} from "@/lib/clinical";
+import { parseStored, type Marker } from "@/lib/markers";
 import { TrendChart } from "@/components/TrendChart";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
@@ -29,7 +38,31 @@ const MOVED_KEY: Record<string, Key> = {
   variability: "mVariability",
   falseStarts: "mFalse",
   voiceShare: "mVoice",
+  speech: "mSpeech",
 };
+
+const SPEECH_LABEL: Record<SpeechKind, Key> = {
+  repeat: "spRepeat",
+  wordFinding: "spWord",
+  timeConfusion: "spTime",
+  trailing: "spTrail",
+};
+
+type SpeechRow = { dayIndex: number; method: string; markers: Marker[] };
+
+/** فحوص الكلام للدورة. null إذا لم يكن الجدول موجوداً بعد على الخادم */
+async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
+  try {
+    const rows = await prisma.speechCheck.findMany({
+      where: { cycleId },
+      orderBy: { createdAt: "asc" },
+      select: { dayIndex: true, method: true, markers: true },
+    });
+    return rows.map((r) => ({ dayIndex: r.dayIndex, method: r.method, markers: parseStored(r.markers) }));
+  } catch {
+    return null;
+  }
+}
 
 const RHYTHM_KEY: Record<"morning" | "midday" | "evening" | "late", Key> = {
   morning: "c4Morning",
@@ -192,12 +225,31 @@ export default async function ReportPage({
   if (!cycle) notFound();
 
   const r: Report = buildReport(cycle);
+  const speechRows = await loadSpeech(cycle.id);
   const c = buildClinical({
     checkIns: cycle.checkIns,
     entries: cycle.entries,
     transactions: cycle.transactions,
     focus: cycle.focusChecks,
+    speech: (speechRows ?? []).map((x) => ({ dayIndex: x.dayIndex, kinds: x.markers.map((m) => m.kind) })),
   });
+  // أمثلة العلامات: من آخر 7 أيام إن كان المرجع جاهزاً، وإلا من كل الدورة. مثالان لكل نوع، الأحدث أولاً
+  const exampleWin = c.hasBaseline ? c.recentWin : ([1, c.today] as [number, number]);
+  const examples = {} as Record<SpeechKind, { day: number; quote: string }[]>;
+  for (const kind of SPEECH_KINDS) {
+    const seen = new Set<string>();
+    examples[kind] = [];
+    for (const row of [...(speechRows ?? [])].reverse()) {
+      if (row.dayIndex < exampleWin[0] || row.dayIndex > exampleWin[1]) continue;
+      for (const m of row.markers) {
+        if (m.kind !== kind || seen.has(m.quote) || examples[kind].length >= 2) continue;
+        seen.add(m.quote);
+        examples[kind].push({ day: row.dayIndex, quote: m.quote });
+      }
+    }
+  }
+  const byRules = (speechRows ?? []).filter((x) => x.method === "rules").length;
+  const anyExample = SPEECH_KINDS.some((k) => examples[k].length > 0);
   // التزام خطة المتابعة: نسب أيام فقط للوحدات المفعّلة، بلا نصوص ولا مبالغ
   const planDays = Math.min(cycle.durationDays, dayIndexOf(cycle.startedAt));
   const planRows = planAdherence({
@@ -223,7 +275,12 @@ export default async function ReportPage({
     { label: tt("c7Reaction"), c: c.focus.reactionMs, fmt: f0, flag: true },
     { label: tt("c7Var"), c: c.focus.variabilityMs, fmt: f0, flag: true },
     { label: tt("c7False"), c: c.focus.falseStarts, fmt: f2, flag: true },
+    { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true },
     { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf },
+  ];
+  const speechTableRows = [
+    { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true },
+    ...SPEECH_KINDS.map((k) => ({ label: tt(SPEECH_LABEL[k]), c: c.speech.byKind[k], fmt: pctOf, flag: true })),
   ];
   const chartCommon = {
     days: c.today,
@@ -318,6 +375,58 @@ export default async function ReportPage({
           />
         </div>
         <p className="text-xs text-stone-500">{tt("trendNote")}</p>
+      </section>
+
+      <section className="card space-y-4 print:break-inside-avoid">
+        <div className="space-y-1">
+          <h2 className="font-medium text-sage-700">{tt("spTitle")}</h2>
+          <p className="text-xs text-stone-500">{tt("spIntro")}</p>
+        </div>
+        {speechRows === null ? (
+          <p className="text-sm text-stone-500">{tt("spUnavailable")}</p>
+        ) : speechRows.length === 0 ? (
+          <p className="text-sm text-stone-500">{tt("spNone")}</p>
+        ) : (
+          <>
+            <CmpTable tt={tt} showBase={c.hasBaseline} rows={speechTableRows} />
+            <p className="text-xs text-stone-500">
+              {c.hasBaseline
+                ? tt("spCounts", { b: c.speech.sentencesBaseline, r: c.speech.sentencesRecent })
+                : tt("spCountsAll", { n: speechRows.length })}
+            </p>
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium text-ink">
+                {c.hasBaseline ? tt("spExamples") : tt("spExamplesAll")}
+              </h3>
+              {anyExample ? (
+                <ul className="space-y-1 text-sm">
+                  {SPEECH_KINDS.filter((k) => examples[k].length > 0).map((k) => (
+                    <li key={k}>
+                      <span className="text-stone-500">{tt(SPEECH_LABEL[k])}: </span>
+                      {examples[k].map((ex, i) => (
+                        <span key={i}>
+                          {i > 0 && <span className="text-stone-400"> · </span>}
+                          <bdi className="text-ink">«{ex.quote}»</bdi>{" "}
+                          <span className="text-xs text-stone-400">({tt("spDay", { n: ex.day })})</span>
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-stone-500">{tt("spNoExamples")}</p>
+              )}
+            </div>
+            <TrendChart
+              {...chartCommon}
+              title={tt("chartMarkers")}
+              mode="bar"
+              values={c.daily.map((p) => p.markers)}
+            />
+            {byRules > 0 && <p className="text-xs text-amber-800">{tt("spRules", { n: byRules })}</p>}
+          </>
+        )}
+        <p className="text-xs text-stone-500">{tt("spNote")}</p>
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">

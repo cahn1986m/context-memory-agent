@@ -7,7 +7,13 @@ export type ClinicalInput = {
   entries: { dayIndex: number; kind: string; done: boolean; source: string; createdAt: Date }[];
   transactions: { dayIndex: number; createdAt: Date }[];
   focus: { dayIndex: number; avgReactionMs: number; variabilityMs: number; falseStarts: number }[];
+  /** فحوص كلام المريض: صف لكل جملة، وأنواع العلامات التي وُجدت فيها (فارغة = بلا علامة). اختياري */
+  speech?: { dayIndex: number; kinds: string[] }[];
 };
+
+/** أنواع علامات الذاكرة في الكلام (نفس lib/markers.ts) */
+export const SPEECH_KINDS = ["repeat", "wordFinding", "timeConfusion", "trailing"] as const;
+export type SpeechKind = (typeof SPEECH_KINDS)[number];
 
 /**
  * نوع التغيّر:
@@ -57,7 +63,7 @@ export const MIN_BASELINE_ACTIVE = 5; // أقل عدد أيام نشطة بأو�
 export const MIN_SAMPLE = 3; // أقل عيّنة لكل مؤشر بكل فترة
 export const MOVE_THRESHOLD = 10; // تغيّر واضح: أكثر من 10% أو 10 نقاط
 
-export type DailyPoint = { day: number; items: number; reactionMs: number | null };
+export type DailyPoint = { day: number; items: number; reactionMs: number | null; markers: number };
 
 /** مفاتيح المؤشرات التي تدخل في الحكم المختصر أعلى التقرير */
 export const VERDICT_KEYS = [
@@ -68,6 +74,7 @@ export const VERDICT_KEYS = [
   "reaction",
   "variability",
   "falseStarts",
+  "speech",
 ] as const;
 export type VerdictKey = (typeof VERDICT_KEYS)[number];
 
@@ -83,6 +90,8 @@ export type ClinicalReport = {
   notes: { perDay: Compare; voiceShare: Compare };
   cadence: { itemsPerActiveDay: Compare };
   focus: { reactionMs: Compare; variabilityMs: Compare; falseStarts: Compare; checksRecent: number; checksBaseline: number };
+  /** علامات الذاكرة في الكلام: نسبة الجمل التي فيها علامة (أي نوع، ولكل نوع)، بالنقاط المئوية */
+  speech: { any: Compare; byKind: Record<SpeechKind, Compare>; sentencesRecent: number; sentencesBaseline: number };
   movedOver10: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت بأكثر من الحد (بأي اتجاه)
   worse: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت نحو الأسوأ
   daily: DailyPoint[];
@@ -217,8 +226,10 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
   // الملاحظات: عددها اليومي، ونسبة الصوت منها (0–100)
   const notesIn = (w: Win | null) => (w ? d.entries.filter((e) => e.kind === "note" && inWin(e.dayIndex, w)) : []);
   const notesPerDay = (w: Win | null) => (w ? notesIn(w).length / daysIn(w) : null);
+  // نسبة الصوت من كل الملاحظات والمهام (لا الملاحظات وحدها، لأنها قليلة بآخر أسبوع فتبقى "بيانات قليلة")
+  const spokenIn = (w: Win | null) => (w ? d.entries.filter((e) => inWin(e.dayIndex, w)) : []);
   const voiceShare = (w: Win | null) => {
-    const ns = notesIn(w);
+    const ns = spokenIn(w);
     return ns.length ? (ns.filter((n) => n.source === "voice").length / ns.length) * 100 : null;
   };
   // الملاحظات اليومية غالباً أقل من 1، فنعرض الفرق المباشر (ملاحظة/يوم) والحد الواضح 0.3
@@ -227,7 +238,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     absBelow: 1,
     absStep: 0.3,
   });
-  const voice = compare(voiceShare(recentW), voiceShare(baseW), "pts", notesIn(recentW).length, notesIn(baseW).length);
+  const voice = compare(voiceShare(recentW), voiceShare(baseW), "pts", spokenIn(recentW).length, spokenIn(baseW).length);
 
   // الوتيرة: البنود في كل يوم نشط
   const activeDaysOf = (w: Win | null) => (w ? [...itemDays].filter(([day]) => inWin(day, w)) : []);
@@ -257,6 +268,37 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
   // الضغطات المبكرة أرقام صغيرة (0 أو 1 لكل فحص)، فنعرض الفرق المباشر والحد الواضح 0.2 لكل فحص
   const falseStarts = compare(focusFalse(recentW), focusFalse(baseW), "abs", nfR, nfB, MIN_SAMPLE, { ...up, absStep: 0.2 });
 
+  // علامات الذاكرة في الكلام: نسبة الجمل المفحوصة التي فيها علامة (0–100)، والأسوأ = ارتفاعها
+  const speechAll = d.speech ?? [];
+  const speechIn = (w: Win | null) => (w ? speechAll.filter((x) => inWin(x.dayIndex, w)) : []);
+  const shareWith = (w: Win | null, test: (kinds: string[]) => boolean) => {
+    const xs = speechIn(w);
+    return xs.length ? (xs.filter((x) => test(x.kinds)).length / xs.length) * 100 : null;
+  };
+  const nsR = speechIn(recentW).length;
+  const nsB = speechIn(baseW).length;
+  const speechAny = compare(
+    shareWith(recentW, (k) => k.length > 0),
+    shareWith(baseW, (k) => k.length > 0),
+    "pts",
+    nsR,
+    nsB,
+    MIN_SAMPLE,
+    up,
+  );
+  const byKind = {} as Record<SpeechKind, Compare>;
+  for (const kind of SPEECH_KINDS) {
+    byKind[kind] = compare(
+      shareWith(recentW, (k) => k.includes(kind)),
+      shareWith(baseW, (k) => k.includes(kind)),
+      "pts",
+      nsR,
+      nsB,
+      MIN_SAMPLE,
+      up,
+    );
+  }
+
   const byKey: Record<VerdictKey, Compare> = {
     activeRate: recentRate,
     taskRate: tasks,
@@ -265,6 +307,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     reaction: reactionMs,
     variability: variabilityMs,
     falseStarts,
+    speech: speechAny,
   };
   const movedOver10 = VERDICT_KEYS.filter((k) => byKey[k].moved);
   const worse = VERDICT_KEYS.filter((k) => byKey[k].worse);
@@ -276,6 +319,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
       day,
       items: itemDays.get(day) ?? 0,
       reactionMs: avg(d.focus.filter((f) => f.dayIndex === day).map((f) => f.avgReactionMs)),
+      markers: speechAll.filter((x) => x.dayIndex === day && x.kinds.length > 0).length,
     });
   }
 
@@ -291,6 +335,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     notes: { perDay, voiceShare: voice },
     cadence: { itemsPerActiveDay: cadence },
     focus: { reactionMs, variabilityMs, falseStarts, checksRecent: nfR, checksBaseline: nfB },
+    speech: { any: speechAny, byKind, sentencesRecent: nsR, sentencesBaseline: nsB },
     movedOver10,
     worse,
     daily,
@@ -299,12 +344,16 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
 
 /**
  * للديمو فقط: هل تحكي الأرقام قصة متسقة لتغيّر تدريجي نحو الأسوأ؟
- * (المرجع جاهز، 3 مؤشرات على الأقل نحو الأسوأ منها زمن الاستجابة، ولا مؤشر تحسّن بشكل واضح)
+ * (المرجع جاهز، 3 مؤشرات على الأقل نحو الأسوأ منها زمن الاستجابة، ولا مؤشر تحسّن بشكل واضح،
+ * وإن وُجدت فحوص كلام فعلامات الذاكرة يجب أن ترتفع أيضاً)
  * حتى لا يرى المحكّمون ديمو متناقضاً بسبب العشوائية، مثل نشاط أعلى مع "تراجع".
  */
 export function isCoherentDecline(c: ClinicalReport): boolean {
   if (c.status !== "ready") return false;
   if (c.worse.length < 3 || !c.worse.includes("reaction")) return false;
+  if (c.speech.sentencesBaseline > 0 && !c.worse.includes("speech")) return false;
+  // الديمو لا يعرض "بيانات قليلة" لنسبة الصوت
+  if (!c.notes.voiceShare.enough) return false;
   const all = [
     c.consistency.recentRate,
     c.tasks.rate,
@@ -313,6 +362,7 @@ export function isCoherentDecline(c: ClinicalReport): boolean {
     c.focus.reactionMs,
     c.focus.variabilityMs,
     c.focus.falseStarts,
+    c.speech.any,
   ];
   return !all.some((x) => x.better);
 }

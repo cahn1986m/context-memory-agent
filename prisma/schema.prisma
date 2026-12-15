@@ -31,6 +31,7 @@ model Cycle {
   transactions   Transaction[]
   focusChecks    FocusCheck[]
   planActivities PlanActivity[]
+  speechChecks   SpeechCheck[]
 }
 
 // إنجاز تمرين من خطة المتابعة (مثل تمرين التنفس 20 ثانية): يوم وأيقونة الوحدة فقط
@@ -90,6 +91,24 @@ model Entry {
 
   audio        AudioClip?
   transactions Transaction[]
+  speechChecks SpeechCheck[]
+}
+
+// فحص علامات الذاكرة في جملة واحدة قالها أو كتبها المريض (تكرار، بحث عن كلمة، لخبطة تاريخ، جملة مقطوعة).
+// صف لكل جملة، حتى لو بلا علامات، ليكون عدد الجمل المفحوصة هو المقام. markers: [{kind, quote}] بلا تشخيص
+model SpeechCheck {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  entryId   String?
+  entry     Entry?   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  dayIndex  Int
+  source    String   @default("text") // voice | text
+  method    String   // claude | rules
+  markers   Json     @default("[]")
+  createdAt DateTime @default(now())
+
+  @@index([cycleId, dayIndex])
 }
 
 // التسجيل الصوتي نفسه، مخزّن داخل قاعدة البيانات (لا يعتمد على نظام الملفات)
