@@ -648,12 +648,16 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const textRef = useRef("");
+  const sourceRef = useRef<"text" | "voice">("text"); // مصدر النص اللي بالمربع هلأ
   const baseRef = useRef("");        // النص المكتوب قبل بدء التسجيل
   const [transcribing, setTranscribing] = useState(false);
   const [result, setResult] = useState<SaveResult | null>(null);
   useEffect(() => {
     textRef.current = text;
   }, [text]);
+  useEffect(() => {
+    sourceRef.current = source;
+  }, [source]);
 
   // بعد إيقاف التسجيل: التفريغ حصرياً عبر Groq Whisper. عند النجاح نرسل مباشرة،
   // وعند الفشل (بدون مفتاح، أو صوت قصير/غير واضح، أو خطأ شبكة) نعرض رسالة واضحة ونترك الكتابة اليدوية
@@ -718,9 +722,13 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         items: d.result?.items ?? [],
         via,
       });
-      setText("");
-      setSource("text");
-      setAudio(null);
+      // نمسح المربع بس إذا لسا فيه نفس النص اللي انحفظ،
+      // حتى ما نمسح تسجيل جديد بلّش قبل ما يخلص حفظ اللي قبله
+      if (textRef.current === value) {
+        setText("");
+        setSource("text");
+        setAudio(null);
+      }
       onSaved();
     } catch {
       setMsg({ ok: false, text: tt("saveFailed") });
@@ -745,7 +753,9 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         <VoiceButton
           lang={lang}
           onStart={() => {
-            baseRef.current = textRef.current;
+            // منضيف للتسجيل بس النص اللي كتبه المريض بإيده.
+            // نص تسجيل سابق (محفوظ أو عم ينحفظ) ما بينلزق بالتسجيل الجديد
+            baseRef.current = sourceRef.current === "text" ? textRef.current : "";
           }}
           onAudio={(blob, mime) => handleRecording(blob, mime)}
         />
