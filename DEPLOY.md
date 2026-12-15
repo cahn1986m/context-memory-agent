@@ -65,7 +65,7 @@ Because the sentence text leaves the app when the key is set, make sure the welc
 2. Locally, set `ELEVENLABS_API_KEY="..."` in `.env`.
 3. On Vercel, add `ELEVENLABS_API_KEY` under **Settings → Environment Variables** and redeploy.
 
-Voice notes are sent to ElevenLabs Speech-to-Text (`scribe_v1`) in Arabic or English, matching the interface language. The transcript then goes to Claude (step 6) if that key is also set. The audio itself is still stored in your database as before.
+Voice notes are sent to ElevenLabs Speech-to-Text (`scribe_v1`) in Arabic or English, matching the interface language. The transcript then goes to Claude (step 6) if that key is also set. The audio is kept only until it has been measured (step 10), then deleted. If measuring fails it is deleted within 24 hours at the latest.
 
 If the key is missing, the patient sees a clear message that speech-to-text is not set up. If the service fails or times out (25 seconds), the patient sees a retry message and can type the note instead. Nothing is sent from the browser's own speech recognition.
 
@@ -81,9 +81,22 @@ Run `npx prisma db push` once after pulling this change: it adds the `SpeechChec
 
 The usage page (`/doctor/usage`) has an accuracy check that runs Claude on synthetic test sentences (`lib/markerEval.ts`). These are written for the check, not taken from patients.
 
+## 9. Doctor password
+
+The doctor portal, the usage and accuracy page and real patient reports are locked.
+
+1. On Vercel, add `DOCTOR_PASSWORD` under **Settings → Environment Variables**, Production only, with a password of your choice. Never commit it.
+2. Redeploy.
+
+Without it, only the demo works: anyone can press **Load 30-Day Demo Data** (home page or the doctor lock screen) and sees only the demo made in their own browser. Judges need no password.
+
+## 10. Voice measurement and audio deletion
+
+With `GEMINI_API_KEY` set, each recording is measured after it is saved (speech rate, pauses, hesitation sounds) and the result goes to the `VoiceCheck` table. The recording is then deleted from `AudioClip`. If measuring fails, the clip waits for the "Measure recordings now" button on the usage page or is deleted after 24 hours by the daily cleanup in `vercel.json` (`/api/cron/purge-audio`).
+
 ## Troubleshooting
 
 - **"Invalid code" or database errors after deploy:** check that `DATABASE_URL` is set in Vercel and that you ran `npx prisma db push` against that same Neon database.
 - **Build fails on Prisma:** the build uses `binaryTargets = ["native", "rhel-openssl-3.0.x"]`, which Vercel needs. Do not remove it.
-- **Voice recording is missing:** recordings are stored in the `AudioClip` table, up to 6 MB each. Longer recordings are rejected.
+- **Voice recording is missing:** recordings are deleted once measured (or after 24 hours), so an old recording is expected to be gone. Only the transcript and the speech numbers stay. Uploads over 6 MB are rejected.
 - **Local dev on Windows:** if `prisma generate` reports `EPERM ... query_engine`, stop any running `node` process (dev server, editor TypeScript server) and run it again.
