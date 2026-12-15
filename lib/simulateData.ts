@@ -68,13 +68,14 @@ const TIME_NOTES: MarkerText[] = [
 const TIME_TASKS: MarkerText[] = [
   { text: "Meeting with the manager tomorrow, or was it today?", quote: "or was it today?" },
 ];
+// الاقتباس هو الجملة كاملة، حتى يشوف الطبيب وين انقطعت
 const TRAILING_NOTES: MarkerText[] = [
-  { text: "Wanted to tell Sara about the... never mind", quote: "never mind" },
-  { text: "Went to the bank and then the... I forgot what I was saying", quote: "I forgot what I was saying" },
-  { text: "My brother said that the... where was I", quote: "where was I" },
-  { text: "Tomorrow I need to call the... what was I saying", quote: "what was I saying" },
-  { text: "At the meeting the manager asked about the...", quote: "asked about the..." },
-  { text: "I was going to buy the... forget it", quote: "forget it" },
+  { text: "Wanted to tell Sara about the... never mind", quote: "Wanted to tell Sara about the... never mind" },
+  { text: "Went to the bank and then the... I forgot what I was saying", quote: "Went to the bank and then the... I forgot what I was saying" },
+  { text: "My brother said that the... where was I", quote: "My brother said that the... where was I" },
+  { text: "Tomorrow I need to call the... what was I saying", quote: "Tomorrow I need to call the... what was I saying" },
+  { text: "At the meeting the manager asked about the...", quote: "At the meeting the manager asked about the..." },
+  { text: "I was going to buy the... forget it", quote: "I was going to buy the... forget it" },
 ];
 const MONEY = [
   { kind: "expense", amount: 5, category: "food", note: "coffee with colleagues" },
