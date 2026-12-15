@@ -140,7 +140,7 @@ const en = {
   vcPauseLen: "Average pause length (s)",
   vcCounts:
     "Speech measured: first two weeks {bs} s in {b} recordings · last 7 days {rs} s in {r} recordings. One recording is never judged alone: all recordings of the period are added up, recordings under {x} s are skipped, and a change is shown only with at least {m} seconds of speech in each period.",
-  vcCountsAll: "Recordings measured so far: {n}",
+  vcCountsAll: "Measured so far: {s} s of speech in {n} recordings (recordings under {x} s are skipped). A weekly comparison needs at least {m} seconds of speech in each period.",
   vcSmall: "Small sample",
   vcNone: "No voice recordings measured yet.",
   vcUnavailable: "Voice measures are not switched on for this server yet.",
@@ -587,7 +587,7 @@ const ar: typeof en = {
   vcFillers: "أصوات التردد («إمم»، «آآ»)، بالدقيقة",
   vcPauseLen: "متوسط طول الوقفة (ثانية)",
   vcCounts: "الكلام المقاس: أول أسبوعين {bs} ثانية في {b} تسجيلات · آخر 7 أيام {rs} ثانية في {r} تسجيلات. لا نحكم على تسجيل واحد: نجمع كل تسجيلات الفترة، ونتجاهل التسجيل الأقصر من {x} ثوانٍ، ويظهر التغيّر فقط إذا كان في كل فترة {m} ثانية كلام على الأقل.",
-  vcCountsAll: "التسجيلات المقاسة حتى الآن: {n}",
+  vcCountsAll: "المقاس حتى الآن: {s} ثانية كلام في {n} تسجيلات (التسجيل الأقصر من {x} ثوانٍ لا يُحسب). المقارنة الأسبوعية تحتاج {m} ثانية كلام على الأقل بكل فترة.",
   vcSmall: "عيّنة صغيرة",
   vcNone: "لا توجد تسجيلات صوتية مقاسة بعد.",
   vcUnavailable: "قياس الصوت غير مفعّل على هذا الخادم بعد.",

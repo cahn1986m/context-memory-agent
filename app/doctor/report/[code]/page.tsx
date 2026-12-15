@@ -559,7 +559,7 @@ export default async function ReportPage({
             <p className="text-xs text-stone-500">
               {c.hasBaseline
                 ? tt("vcCounts", { bs: c.voice.secondsBaseline, b: c.voice.clipsBaseline, rs: c.voice.secondsRecent, r: c.voice.clipsRecent, m: VOICE_MIN_SEC, x: VOICE_MIN_CLIP_SEC })
-                : tt("vcCountsAll", { n: voiceRows.length })}
+                : tt("vcCountsAll", { s: Math.round(voiceRows.filter((v) => v.seconds >= VOICE_MIN_CLIP_SEC).reduce((a, v) => a + v.seconds, 0)), n: voiceRows.filter((v) => v.seconds >= VOICE_MIN_CLIP_SEC).length, x: VOICE_MIN_CLIP_SEC, m: VOICE_MIN_SEC })}
             </p>
             {voiceNotes.length > 0 && (
               <div className="space-y-1">
