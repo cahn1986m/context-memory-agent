@@ -73,8 +73,10 @@ test("fixed demo voice: same numbers every press, moderate slowdown, all three v
   assert.ok(r.baseline! > 120 && r.baseline! < 145, `rate baseline ${r.baseline}`);
   assert.ok(r.change! <= -12 && r.change! >= -25, `rate change ${r.change}`);
   assert.ok(c.worse.includes("voiceRate") && c.worse.includes("voicePauses") && c.worse.includes("voiceFillers"));
-  assert.equal(c.voice.longestPause.better, false);
+  assert.equal(c.voice.pauseLength.better, false);
   assert.ok(c.voice.clipsRecent >= 15);
+  // الديمو تسجيلات قصيرة، لكن مجموع كل فترة فوق دقيقة كلام
+  assert.ok(c.voice.secondsRecent >= 60 && c.voice.secondsBaseline >= 60);
   assert.equal(VERDICT_KEYS.length, 11);
   assert.ok(c.worse.length >= 8 && c.worse.length <= 10, `worse ${c.worse.length}`);
 });
@@ -87,4 +89,32 @@ test("no voice data: voice indicators stay out of the verdict", () => {
   const c = buildClinical(toInput(data));
   assert.equal(c.voice.rate.enough, false);
   assert.ok(!c.worse.some((k) => k.startsWith("voice")));
+});
+
+test("voice is judged on weekly totals: short clips skipped, under a minute of speech = small sample", () => {
+  const clip = (dayIndex: number, seconds: number, words: number) => ({
+    dayIndex, seconds, words, pauses: 0, pauseSec: 0, longestPauseSec: 0, fillers: 0,
+  });
+  const base: ClinicalInput = {
+    checkIns: [],
+    entries: Array.from({ length: 30 }, (_, i) => ({
+      dayIndex: i + 1, kind: "note", done: false, source: "voice", createdAt: new Date(Date.UTC(2026, 0, i + 1, 8)),
+    })),
+    transactions: [], focus: [], speech: [], voice: [],
+  };
+  // أول أسبوعين: 20 تسجيل × 6 ثوانٍ = دقيقتين. آخر أسبوع: تسجيلة وحدة 8 ثوانٍ بطيئة جداً
+  const first = Array.from({ length: 20 }, (_, i) => clip(1 + (i % 14), 6, 13));
+  const one = buildClinical({ ...base, voice: [...first, clip(28, 8, 6)] });
+  assert.equal(one.voice.rate.enough, false);
+  assert.equal(one.voice.rate.change, null);
+  assert.ok(!one.worse.includes("voiceRate"));
+  // تسجيلات أقصر من 3 ثوانٍ لا تدخل أبداً
+  const tiny = buildClinical({ ...base, voice: [...first, ...Array.from({ length: 30 }, (_, i) => clip(24 + (i % 7), 2.5, 2))] });
+  assert.equal(tiny.voice.clipsRecent, 0);
+  assert.equal(tiny.voice.secondsRecent, 0);
+  // آخر أسبوع: 12 تسجيل × 6 ثوانٍ = 72 ثانية، أبطأ بوضوح: يُحسب
+  const week = buildClinical({ ...base, voice: [...first, ...Array.from({ length: 12 }, (_, i) => clip(24 + (i % 7), 6, 10))] });
+  assert.equal(week.voice.rate.enough, true);
+  assert.equal(week.voice.secondsRecent, 72);
+  assert.ok(week.voice.rate.worse);
 });

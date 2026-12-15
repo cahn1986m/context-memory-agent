@@ -10,7 +10,8 @@ import {
   VERDICT_KEYS,
   SPEECH_KINDS,
   SPEECH_MIN,
-  VOICE_MIN,
+  VOICE_MIN_SEC,
+  VOICE_MIN_CLIP_SEC,
   type Compare,
   type SpeechKind,
 } from "@/lib/clinical";
@@ -75,6 +76,7 @@ type VoiceRow = {
   seconds: number;
   words: number;
   pauses: number;
+  pauseSec: number;
   longestPauseSec: number;
   fillers: number;
   note: string | null;
@@ -92,6 +94,7 @@ async function loadVoice(cycleId: string): Promise<VoiceRow[] | null> {
         seconds: true,
         words: true,
         pauses: true,
+        pauseSec: true,
         longestPauseSec: true,
         fillers: true,
         note: true,
@@ -360,7 +363,7 @@ export default async function ReportPage({
     { label: tt("vcRate"), c: c.voice.rate, fmt: f0, flag: true, fewKey: vcFew },
     { label: tt("vcPauses"), c: c.voice.pausesPerMin, fmt: f1, flag: true, fewKey: vcFew },
     { label: tt("vcFillers"), c: c.voice.fillersPerMin, fmt: f1, flag: true, fewKey: vcFew },
-    { label: tt("vcLongest"), c: c.voice.longestPause, fmt: f1, flag: true, fewKey: vcFew },
+    { label: tt("vcPauseLen"), c: c.voice.pauseLength, fmt: f1, flag: true, fewKey: vcFew },
   ];
   const speechTableRows = [
     { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true, n: spN(c.speech.counts.any), fewKey: "spSmall" as Key },
@@ -555,7 +558,7 @@ export default async function ReportPage({
             <CmpTable tt={tt} showBase={c.hasBaseline} rows={voiceTableRows} />
             <p className="text-xs text-stone-500">
               {c.hasBaseline
-                ? tt("vcCounts", { b: c.voice.clipsBaseline, r: c.voice.clipsRecent, m: VOICE_MIN })
+                ? tt("vcCounts", { bs: c.voice.secondsBaseline, b: c.voice.clipsBaseline, rs: c.voice.secondsRecent, r: c.voice.clipsRecent, m: VOICE_MIN_SEC, x: VOICE_MIN_CLIP_SEC })
                 : tt("vcCountsAll", { n: voiceRows.length })}
             </p>
             {voiceNotes.length > 0 && (

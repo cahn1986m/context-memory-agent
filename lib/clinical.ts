@@ -18,6 +18,7 @@ export type VoiceInput = {
   seconds: number;
   words: number;
   pauses: number;
+  pauseSec: number;
   longestPauseSec: number;
   fillers: number;
 };
@@ -76,7 +77,9 @@ export const MIN_SAMPLE = 3; // أقل عيّنة لكل مؤشر بكل فتر�
 export const SPEECH_MIN = 12;
 export const MOVE_THRESHOLD = 10;
 /** أقل عدد تسجيلات مقاسة بكل فترة حتى نحسب تغيّر الصوت */
-export const VOICE_MIN = 5; // تغيّر واضح: أكثر من 10% أو 10 نقاط
+export const VOICE_MIN_SEC = 60; // أقل من دقيقة كلام بالفترة = عيّنة صغيرة
+export const VOICE_MIN_CLIP_SEC = 3; // التسجيل أقصر من 3 ثوانٍ لا يُحسب
+export const VOICE_MIN = VOICE_MIN_SEC; // تغيّر واضح: أكثر من 10% أو 10 نقاط
 
 export type DailyPoint = {
   day: number;
@@ -132,9 +135,13 @@ export type ClinicalReport = {
     rate: Compare;
     pausesPerMin: Compare;
     fillersPerMin: Compare;
-    longestPause: Compare;
+    /** متوسط طول الوقفة (ثانية) على كل وقفات الفترة */
+    pauseLength: Compare;
     clipsRecent: number;
     clipsBaseline: number;
+    /** مجموع ثواني الكلام المحسوبة بكل فترة */
+    secondsRecent: number;
+    secondsBaseline: number;
   };
   movedOver10: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت بأكثر من الحد (بأي اتجاه)
   worse: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت نحو الأسوأ
@@ -350,33 +357,49 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     );
   }
 
-  // الصوت: مجموع الكلمات والوقفات والتردد على مجموع دقائق الكلام بكل فترة (التسجيل الطويل يوزن أكثر)
-  const voiceAll = (d.voice ?? []).filter((v) => v.seconds > 0);
+  // الصوت: لا نحكم على تسجيل واحد. نجمع كل تسجيلات الفترة (الأسبوع) ونقسم على مجموع ثواني الكلام،
+  // ونتجاهل التسجيلات الأقصر من 3 ثوانٍ. العيّنة كافية إذا كان بكل فترة دقيقة كلام على الأقل.
+  const voiceAll = (d.voice ?? []).filter((v) => v.seconds >= VOICE_MIN_CLIP_SEC);
   const voiceIn = (w: Win | null) => (w ? voiceAll.filter((v) => inWin(v.dayIndex, w)) : []);
-  const perMin = (w: Win | null, key: "words" | "pauses" | "fillers") => {
-    const xs = voiceIn(w);
+  const secIn = (w: Win | null) => voiceIn(w).reduce((a, v) => a + v.seconds, 0);
+  const pool = (xs: VoiceInput[], key: "words" | "pauses" | "fillers") => {
     const sec = xs.reduce((a, v) => a + v.seconds, 0);
     return sec > 0 ? (xs.reduce((a, v) => a + v[key], 0) / sec) * 60 : null;
   };
+  const perMin = (w: Win | null, key: "words" | "pauses" | "fillers") => pool(voiceIn(w), key);
   const nvR = voiceIn(recentW).length;
   const nvB = voiceIn(baseW).length;
-  const voiceRate = compare(perMin(recentW, "words"), perMin(baseW, "words"), "pct", nvR, nvB, VOICE_MIN, {
+  const svR = secIn(recentW);
+  const svB = secIn(baseW);
+  const voiceRate = compare(perMin(recentW, "words"), perMin(baseW, "words"), "pct", svR, svB, VOICE_MIN_SEC, {
     worseIf: "down",
   });
   const smallUp = { worseIf: "up" as const, absBelow: 1, absStep: 0.5 };
-  const voicePauses = compare(perMin(recentW, "pauses"), perMin(baseW, "pauses"), "pct", nvR, nvB, VOICE_MIN, smallUp);
-  const voiceFillers = compare(perMin(recentW, "fillers"), perMin(baseW, "fillers"), "pct", nvR, nvB, VOICE_MIN, smallUp);
-  // أطول وقفة: متوسطها بالتسجيلات التي فيها وقفة أصلاً (التسجيل القصير غالباً بلا وقفة)
-  const withPause = (w: Win | null) => voiceIn(w).filter((v) => v.pauses > 0);
-  const longestPause = compare(
-    avg(withPause(recentW).map((v) => v.longestPauseSec)),
-    avg(withPause(baseW).map((v) => v.longestPauseSec)),
+  const voicePauses = compare(perMin(recentW, "pauses"), perMin(baseW, "pauses"), "pct", svR, svB, VOICE_MIN_SEC, smallUp);
+  const voiceFillers = compare(perMin(recentW, "fillers"), perMin(baseW, "fillers"), "pct", svR, svB, VOICE_MIN_SEC, smallUp);
+  // متوسط طول الوقفة: مجموع ثواني الوقفات على عددها بكل الفترة (لا تسجيل بتسجيل)
+  const pauseLen = (w: Win | null) => {
+    const xs = voiceIn(w);
+    const n = xs.reduce((a, v) => a + v.pauses, 0);
+    return { v: n > 0 ? xs.reduce((a, x) => a + x.pauseSec, 0) / n : null, n };
+  };
+  const plR = pauseLen(recentW);
+  const plB = pauseLen(baseW);
+  const pauseLength = compare(
+    plR.v,
+    plB.v,
     "pct",
-    withPause(recentW).length,
-    withPause(baseW).length,
-    MIN_SAMPLE,
+    svR >= VOICE_MIN_SEC ? plR.n : 0,
+    svB >= VOICE_MIN_SEC ? plB.n : 0,
+    3,
     { worseIf: "up" },
   );
+  // سرعة الكلام لكل أسبوع (أيام 1–7، 8–14، ...): نقطة بآخر يوم بالأسبوع، والأسبوع الحالي الناقص عند اليوم الحالي
+  const weekWpm = new Map<number, number | null>();
+  for (let end = 7; end - 6 <= today; end += 7) {
+    const w: Win = [end - 6, Math.min(end, today)];
+    weekWpm.set(Math.min(end, today), secIn(w) >= VOICE_MIN_SEC ? perMin(w, "words") : null);
+  }
 
   const byKey: Record<VerdictKey, Compare> = {
     activeRate: recentRate,
@@ -406,11 +429,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
         const xs = speechAll.filter((x) => x.dayIndex === day);
         return xs.length ? (xs.filter((x) => x.kinds.length > 0).length / xs.length) * 100 : null;
       })(),
-      voiceWpm: (() => {
-        const xs = voiceAll.filter((v) => v.dayIndex === day);
-        const sec = xs.reduce((a, v) => a + v.seconds, 0);
-        return sec > 0 ? (xs.reduce((a, v) => a + v.words, 0) / sec) * 60 : null;
-      })(),
+      voiceWpm: weekWpm.get(day) ?? null,
     });
   }
 
@@ -443,9 +462,11 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
       rate: voiceRate,
       pausesPerMin: voicePauses,
       fillersPerMin: voiceFillers,
-      longestPause,
+      pauseLength,
       clipsRecent: nvR,
       clipsBaseline: nvB,
+      secondsRecent: Math.round(svR),
+      secondsBaseline: Math.round(svB),
     },
     movedOver10,
     worse,
