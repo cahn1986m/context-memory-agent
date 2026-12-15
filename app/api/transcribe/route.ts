@@ -52,7 +52,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (!result.ok) {
-    const status = result.error === "errNoSttKey" ? 503 : 502;
+    // 422: الخدمة ردّت لكن النص فارغ أو بلغة غير لغة الصفحة. 502: الخدمة نفسها فشلت
+    const status =
+      result.error === "errNoSttKey" ? 503 : result.error === "errNoSpeech" || result.error === "errWrongLang" ? 422 : 502;
     return NextResponse.json({ error: result.error }, { status });
   }
   return NextResponse.json({ text: result.text });

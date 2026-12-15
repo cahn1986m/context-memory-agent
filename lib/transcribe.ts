@@ -17,7 +17,7 @@ export type SttLang = "ar" | "en";
  */
 export type Transcription =
   | { ok: true; text: string; billed: true }
-  | { ok: false; error: "errNoSttKey" | "errTranscribeFailed"; billed: boolean };
+  | { ok: false; error: "errNoSttKey" | "errTranscribeFailed" | "errNoSpeech" | "errWrongLang"; billed: boolean };
 
 /** يتحقق أن النص يطابق اللغة المختارة: العربية تحتاج حروفاً عربية، والإنجليزية لا تقبلها */
 export function matchesLanguage(text: string, lang: SttLang): boolean {
@@ -35,7 +35,7 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
   form.append("language_code", lang);
   form.append("tag_audio_events", "false"); // بلا وسوم مثل (laughter) في النص المحفوظ
 
-  let data: { text?: unknown };
+  let data: { text?: unknown; language_code?: unknown; language_probability?: unknown };
   try {
     const res = await fetch(URL, {
       method: "POST",
@@ -48,7 +48,7 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
       console.warn("[transcribe] elevenlabs http", res.status);
       return { ok: false, error: "errTranscribeFailed", billed: false };
     }
-    data = (await res.json()) as { text?: unknown };
+    data = (await res.json()) as typeof data;
   } catch {
     console.warn("[transcribe] elevenlabs request failed");
     return { ok: false, error: "errTranscribeFailed", billed: false };
@@ -58,10 +58,19 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
   const text = raw.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
   const scriptOk = text ? matchesLanguage(text, lang) : false;
 
-  // تشخيص بدون نص المريض
-  console.info("[transcribe]", JSON.stringify({ requested: lang, chars: text.length, scriptOk }));
+  // تشخيص بدون نص المريض: اللغة المطلوبة، واللغة التي سمعتها الخدمة، وطول النص
+  console.info(
+    "[transcribe]",
+    JSON.stringify({
+      requested: lang,
+      heard: typeof data.language_code === "string" ? data.language_code : null,
+      prob: typeof data.language_probability === "number" ? Math.round(data.language_probability * 100) / 100 : null,
+      chars: text.length,
+      scriptOk,
+    }),
+  );
 
-  return text && scriptOk
-    ? { ok: true, text, billed: true }
-    : { ok: false, error: "errTranscribeFailed", billed: true };
+  if (!text) return { ok: false, error: "errNoSpeech", billed: true };
+  if (!scriptOk) return { ok: false, error: "errWrongLang", billed: true };
+  return { ok: true, text, billed: true };
 }
