@@ -38,7 +38,7 @@ const en = {
   welcomeP1:
     "Log expenses, tasks, notes and sleep in a few seconds.",
   welcomeP2:
-    "Your doctor sees only counts, never your text, amounts or names.",
+    "Your doctor sees counts, plus a few short quotes that show memory markers. Never amounts.",
   welcomeP3:
     "AI (Claude, ElevenLabs) handles your text and voice only to organize your day.",
   transcribing: "Transcribing...",
@@ -336,7 +336,7 @@ const en = {
   doctorSubtitle: "Create a 30-day referral code for a patient.",
   reportExplainTitle: "What the report shows",
   reportExplain1: "Aggregated indicators only.",
-  reportExplain2: "Never shown: note text, amounts or names.",
+  reportExplain2: "Text is shown only as short quotes that show memory markers. Never amounts.",
   reportExplain3: "Sleep and pressure comparisons show patterns, not causes.",
   reportExplainFoot: "Supporting indicators, not a diagnosis.",
   createCode: "Create new 30-day code",
@@ -454,7 +454,7 @@ const ar: typeof en = {
   welcomeP1:
     "سجّل مصاريفك ومهامك وملاحظاتك ونومك في ثوانٍ.",
   welcomeP2:
-    "يرى طبيبك الأعداد فقط، لا نصوصك ولا مبالغك ولا أسماءك.",
+    "يرى طبيبك الأعداد، ومعها اقتباسات قصيرة تُظهر علامات الذاكرة. لا يرى مبالغك.",
   welcomeP3:
     "يعالج Claude وElevenLabs نصوصك وصوتك فقط لتنظيم يومك.",
   transcribing: "جارٍ تحويل الصوت...",
@@ -734,7 +734,7 @@ const ar: typeof en = {
   doctorSubtitle: "أنشئ كود متابعة لمدة 30 يوماً وأعطه للمريض.",
   reportExplainTitle: "ما الذي يعرضه التقرير",
   reportExplain1: "مؤشرات مجمّعة فقط.",
-  reportExplain2: "لا تظهر نصوص الملاحظات أو المبالغ أو الأسماء.",
+  reportExplain2: "لا تظهر النصوص إلا اقتباسات قصيرة تُظهر علامات الذاكرة. لا تظهر المبالغ.",
   reportExplain3: "مقارنات النوم والضغط تُظهر أنماطاً لا أسباباً.",
   reportExplainFoot: "مؤشرات داعمة وليست تشخيصاً.",
   createCode: "إنشاء كود متابعة جديد (30 يوماً)",
