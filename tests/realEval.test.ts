@@ -1,7 +1,7 @@
 // فحص الدقة على كلام حقيقي: المطابقة بين التسجيلات وأسطر النص، والحساب.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REAL_SCRIPT, alignRecordings, scoreReal, similarity, MATCH_MIN, type Recording } from "../lib/realEval.ts";
+import { REAL_SCRIPT, alignRecordings, scoreReal, similarity, MATCH_MIN, buildRecordings, type Recording } from "../lib/realEval.ts";
 
 // تفريغ "حقيقي" تقريبي: حروف صغيرة، بلا ترقيم، وكلمة ناقصة أحياناً
 const heard = (s: string, drop = false) =>
@@ -57,4 +57,27 @@ test("similarity: only the intended pairs (first telling and retelling, same que
     for (const b of REAL_SCRIPT) if (a.n < b.n && similarity(a.text, b.text) >= MATCH_MIN) pairs.push(`${a.n}-${b.n}`);
   // الترتيب هو الذي يفرّق بين هذه الأزواج عند المطابقة
   assert.deepEqual(pairs.sort(), ["11-26", "14-18", "16-23", "2-11", "2-26", "6-27", "8-19"].sort());
+});
+
+test("buildRecordings: a note glued to the next recording is ignored, quotes from the raw speech are used", () => {
+  const t = (s: number) => s * 1000;
+  const checks = [
+    { at: t(10), method: "claude", source: "voice", kinds: [], quotes: [] },
+    { at: t(20), method: "claude", source: "voice", kinds: [], quotes: [] },
+    { at: t(30), method: "claude", source: "voice", kinds: ["repeat" as const], quotes: ["Remind me to take my medicine at nine tonight"] },
+  ];
+  const entries = [
+    { at: t(9), text: "Went for a walk by the beach with my wife" },
+    { at: t(19), text: "Went for a walk by the beach with my wife" }, // نص التسجيل السابق ملصوق
+    { at: t(19.5), text: "Remind me to take my medicine at 9 tonight" },
+    { at: t(29), text: "Went for a walk by the beach with my wife" },
+    { at: t(29.5), text: "Remind me to take my medicine at 9 tonight" },
+  ];
+  const recs = buildRecordings(checks, entries);
+  assert.match(recs[0].text, /walk/);
+  assert.match(recs[1].text, /medicine/);
+  assert.doesNotMatch(recs[1].text, /walk/);
+  assert.equal(recs[2].text, "Remind me to take my medicine at nine tonight");
+  const s = scoreReal(REAL_SCRIPT.slice(11, 18), recs);
+  assert.equal(s.recorded, 3);
 });

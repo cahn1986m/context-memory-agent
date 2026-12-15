@@ -76,7 +76,7 @@ export function similarity(a: string, b: string): number {
   return (2 * inter) / (A.size + B.size);
 }
 
-export const MATCH_MIN = 0.5;
+export const MATCH_MIN = 0.35;
 
 /**
  * مطابقة التسجيلات (بترتيب حفظها) مع أسطر النص (بترتيبها)، مع الحفاظ على الترتيب:
@@ -184,4 +184,27 @@ export function scoreReal(script: ScriptLine[], recs: Recording[]): RealScore {
     voice,
     results,
   };
+}
+
+/** فحص محفوظ لتسجيل واحد: وقته وحكمه والاقتباسات (من الكلام الخام) */
+export type SavedCheck = { at: number; method: string; source: string; kinds: RealKind[]; quotes: string[] };
+/** ملاحظة أو مهمة محفوظة بنفس الدورة */
+export type SavedEntry = { at: number; text: string };
+
+/**
+ * نص كل تسجيل للمطابقة: الاقتباسات + آخر ملاحظة جديدة حُفظت معه.
+ * الملاحظة المحفوظة منقّحة وأحياناً ملخّصة، وإذا سجّل الشخص جملة قبل ما تنحفظ اللي قبلها
+ * بيلصق نص القديمة بالجديدة، فتنحفظ ملاحظات مكررة. لهيك نتجاهل أي ملاحظة شبيهة بملاحظة قبلها.
+ */
+export function buildRecordings(checks: SavedCheck[], entries: SavedEntry[]): Recording[] {
+  const seen: string[] = [];
+  let prev = -Infinity;
+  return checks.map((c) => {
+    const win = entries.filter((e) => e.at > prev && e.at <= c.at);
+    prev = c.at;
+    const fresh = win.filter((e) => !seen.some((s) => similarity(s, e.text) >= 0.8));
+    for (const e of win) seen.push(e.text);
+    const own = fresh.length ? fresh[fresh.length - 1].text : "";
+    return { text: [own, ...c.quotes].join(" ").trim(), got: c.kinds, method: c.method, source: c.source };
+  });
 }
