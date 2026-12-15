@@ -108,10 +108,7 @@ const en = {
     "Baseline ready (days 1–14). The comparison with the last 7 days starts on day 21 ({left} days to go).",
   trendSparse:
     "Too little data in the first two weeks ({n} active days of 14, at least 5 needed) for a reliable baseline. No comparison is shown.",
-  trendMoved: "Changed by more than 10% (or 10 points) from the baseline: {list}.",
-  trendNone: "No indicator changed by more than 10% (or 10 points) from the baseline.",
   trendFew: "Too few data",
-  trendClear: "Clear change",
   trendNote:
     "Descriptive change against the patient's own first two weeks. % = relative change for counts and times; pts = percentage points for shares. Not a diagnosis.",
   trendActive: "Active days (share)",
@@ -120,6 +117,15 @@ const en = {
   chartReaction: "Reaction time per day (ms)",
   chartAvg: "Dashed line = average of the period",
   chartDay: "Day",
+  verdictWorse:
+    "{n} of {total} indicators moved in the worse direction compared with this patient's own first two weeks: {list}. A description of change, not a diagnosis.",
+  verdictNone:
+    "None of the {total} indicators moved in the worse direction compared with this patient's own first two weeks.",
+  trendWorseMark: "Moved in the worse direction",
+  taskRateRecent: "Task completion, last 7 days",
+  wholeTitle: "The whole cycle so far (for reference)",
+  wholeNote:
+    "These are averages over all days, so they can differ from the comparison above. For change over time, read the section above.",
   startNow: "I understand, start now",
   // الإدخال الذكي
   addTitle: "Add what happened today",
@@ -482,10 +488,7 @@ const ar: typeof en = {
     "المرجع جاهز (الأيام 1–14). المقارنة مع آخر 7 أيام تبدأ في اليوم 21 (باقي {left} يوماً).",
   trendSparse:
     "بيانات أول أسبوعين قليلة ({n} أيام نشطة من 14، والحد الأدنى 5)، فلا يوجد مرجع موثوق ولا تُعرض مقارنة.",
-  trendMoved: "تغيّرت عن المرجع بأكثر من 10% (أو 10 نقاط): {list}.",
-  trendNone: "لم يتغيّر أي مؤشر عن المرجع بأكثر من 10% (أو 10 نقاط).",
   trendFew: "بيانات قليلة",
-  trendClear: "تغيّر واضح",
   trendNote:
     "تغيّر وصفي مقارنةً بأول أسبوعين للمريض نفسه. % = تغيّر نسبي للأعداد والأزمنة، نقطة = فرق بالنقاط المئوية للنسب. ليس تشخيصاً.",
   trendActive: "الأيام النشطة (نسبة)",
@@ -494,6 +497,13 @@ const ar: typeof en = {
   chartReaction: "زمن الاستجابة يومياً (ms)",
   chartAvg: "الخط المتقطع = متوسط الفترة",
   chartDay: "اليوم",
+  verdictWorse:
+    "{n} من {total} مؤشرات تغيّرت نحو الأسوأ مقارنةً بأول أسبوعين للمريض نفسه: {list}. هذا وصف للتغيّر وليس تشخيصاً.",
+  verdictNone: "لا يوجد أي مؤشر من {total} تغيّر نحو الأسوأ مقارنةً بأول أسبوعين للمريض نفسه.",
+  trendWorseMark: "تغيّر نحو الأسوأ",
+  taskRateRecent: "إنجاز المهام، آخر 7 أيام",
+  wholeTitle: "الدورة كاملة حتى الآن (للاطلاع)",
+  wholeNote: "هذه معدّلات كل الأيام، لذلك قد تختلف عن المقارنة فوق. للتغيّر مع الوقت اعتمد القسم الأعلى.",
   startNow: "فهمت، ابدأ الآن",
   addTitle: "أضف ما حدث اليوم",
   addHelp: "جملة واحدة تكفي، مثل «صرفت 5 على القهوة».",

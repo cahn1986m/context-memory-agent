@@ -1,7 +1,8 @@
 import { prisma } from "./db";
 import { CYCLE_DAYS, DAY_MS } from "./cycle";
 import { extractContext } from "./context";
-import { generateCycleData } from "./simulateData";
+import { generateDemoData } from "./simulateData";
+import { buildClinical, isCoherentDecline } from "./clinical";
 
 /**
  * يولّد بيانات تجريبية لدورة كاملة (30 يوماً) ويستبدل أي بيانات سابقة لها.
@@ -32,7 +33,12 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
     },
   });
 
-  const data = generateCycleData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing });
+  // نعيد التوليد حتى تكون القصة متسقة (لا نشاط أعلى مع تراجع مثلاً)، بلا أي كتابة إضافية بالقاعدة
+  const { data } = generateDemoData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing }, (d) =>
+    isCoherentDecline(
+      buildClinical({ checkIns: d.checkIns, entries: d.entries, transactions: d.transactions, focus: d.focusChecks }),
+    ),
+  );
   // سياق المهام (المهمة، الشخص، التوقيت) يُستخرج من النص كما في الإدخال الحقيقي
   const entries = data.entries.map((e) => {
     if (e.kind !== "task") return { ...e, task: null, person: null, timing: null };

@@ -1,8 +1,8 @@
 // اختبار بيانات الديمو: لازم يظهر التغيّر عن أول أسبوعين بشكل واضح وثابت، حتى يراه المحكّمون.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateCycleData, demoDrift } from "../lib/simulateData.ts";
-import { buildClinical } from "../lib/clinical.ts";
+import { generateCycleData, generateDemoData, demoDrift } from "../lib/simulateData.ts";
+import { buildClinical, isCoherentDecline, VERDICT_KEYS } from "../lib/clinical.ts";
 
 /** مولّد أرقام عشوائية ببذرة ثابتة (mulberry32) لنتائج قابلة للتكرار */
 function seeded(seed: number) {
@@ -46,4 +46,31 @@ test("demo cycles show a visible change from the patient's baseline", () => {
   assert.ok(reactionMoved / runs >= 0.9, `reaction moved in only ${reactionMoved}/${runs}`);
   assert.ok(anyMoved / runs >= 0.95, `2+ indicators moved in only ${anyMoved}/${runs}`);
   assert.ok(median > 12 && median < 30, `median reaction change ${median}% looks off`);
+});
+
+test("loaded demo always tells one story: nothing improves, reaction gets worse", () => {
+  const runs = 200;
+  for (let i = 0; i < runs; i++) {
+    const rand = seeded(1000 + i);
+    const { data: d } = generateDemoData(
+      { cycleId: "demo", startedAt: new Date(Date.UTC(2026, 0, 1, 4)), days: 30, withBreathing: false, rand },
+      (x) => isCoherentDecline(buildClinical({ ...x, focus: x.focusChecks })),
+    );
+    const c = buildClinical({ ...d, focus: d.focusChecks });
+    assert.ok(isCoherentDecline(c), `run ${i} not coherent`);
+    assert.ok(c.worse.includes("reaction"));
+    assert.ok(c.worse.length >= 3);
+    for (const k of VERDICT_KEYS) {
+      const cmp = {
+        activeRate: c.consistency.recentRate,
+        taskRate: c.tasks.rate,
+        itemsPerActive: c.cadence.itemsPerActiveDay,
+        notesPerDay: c.notes.perDay,
+        reaction: c.focus.reactionMs,
+        variability: c.focus.variabilityMs,
+        falseStarts: c.focus.falseStarts,
+      }[k];
+      assert.equal(cmp.better, false, `run ${i}: ${k} improved`);
+    }
+  }
 });

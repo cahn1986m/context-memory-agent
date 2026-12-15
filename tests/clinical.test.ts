@@ -101,3 +101,27 @@ test("buildClinical: sparse first two weeks means no baseline", () => {
   assert.equal(c.status, "sparse");
   assert.equal(c.tasks.rate.change, null);
 });
+
+test("compare: only the worse direction counts as worse", () => {
+  const up = compare(460, 400, "pct", 7, 14, 3, { worseIf: "up" });
+  assert.equal(up.worse, true);
+  assert.equal(up.better, false);
+  const down = compare(340, 400, "pct", 7, 14, 3, { worseIf: "up" });
+  assert.equal(down.moved, true);
+  assert.equal(down.worse, false);
+  assert.equal(down.better, true);
+  const noDir = compare(80, 50, "pts", 7, 14, 3);
+  assert.equal(noDir.moved, true);
+  assert.equal(noDir.worse, false);
+  assert.equal(noDir.better, false);
+});
+
+test("compare: small baseline shows a plain difference, not -100%", () => {
+  const c = compare(0, 0.4, "pct", 7, 14, 3, { worseIf: "down", absBelow: 1, absStep: 0.3 });
+  assert.equal(c.unit, "abs");
+  assert.ok(Math.abs((c.change ?? 0) + 0.4) < 1e-9);
+  assert.equal(c.worse, true);
+  const tiny = compare(0.3, 0.4, "pct", 7, 14, 3, { worseIf: "down", absBelow: 1, absStep: 0.3 });
+  assert.equal(tiny.unit, "abs");
+  assert.equal(tiny.moved, false);
+});

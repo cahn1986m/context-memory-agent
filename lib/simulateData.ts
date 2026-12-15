@@ -115,3 +115,20 @@ export function generateCycleData(opts: {
   }
   return out;
 }
+
+/**
+ * يولّد ديمو "متسق القصة": يعيد التوليد حتى يقبله accept (مثلاً isCoherentDecline)،
+ * بحد أقصى tries محاولة، ثم يعيد آخر محاولة. التوليد سريع ولا يمس قاعدة البيانات.
+ */
+export function generateDemoData(
+  opts: Parameters<typeof generateCycleData>[0],
+  accept: (d: SimData) => boolean,
+  tries = 200,
+): { data: SimData; tries: number } {
+  let data = generateCycleData(opts);
+  for (let i = 1; i <= tries; i++) {
+    if (i > 1) data = generateCycleData(opts);
+    if (accept(data)) return { data, tries: i };
+  }
+  return { data, tries };
+}

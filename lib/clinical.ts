@@ -17,6 +17,9 @@ export type ClinicalInput = {
  */
 export type ChangeUnit = "pct" | "pts" | "abs";
 
+/** أي اتجاه يُعتبر "نحو الأسوأ" لهذا المؤشر (null = لا اتجاه، مثل توزيع ساعات اليوم) */
+export type WorseIf = "up" | "down" | null;
+
 export type Compare = {
   recent: number | null;
   baseline: number | null;
@@ -25,6 +28,20 @@ export type Compare = {
   unit: ChangeUnit;
   /** false إذا كانت العيّنة في إحدى الفترتين أقل من الحد الأدنى */
   enough: boolean;
+  /** التغيّر تجاوز الحد (10% أو 10 نقاط أو الفرق المحدد للمؤشر) */
+  moved: boolean;
+  /** التغيّر تجاوز الحد وباتجاه "الأسوأ" لهذا المؤشر */
+  worse: boolean;
+  /** التغيّر تجاوز الحد وباتجاه "الأفضل" لهذا المؤشر */
+  better: boolean;
+};
+
+export type CompareOpts = {
+  worseIf?: WorseIf;
+  /** إذا كان المرجع أصغر من هذا الرقم، نعرض الفرق المباشر بدل النسبة (تفادياً لنسب مضخّمة مثل −100%) */
+  absBelow?: number;
+  /** حد التغيّر الواضح عند عرض الفرق المباشر */
+  absStep?: number;
 };
 
 export type Win = [number, number];
@@ -42,6 +59,18 @@ export const MOVE_THRESHOLD = 10; // تغيّر واضح: أكثر من 10% أو
 
 export type DailyPoint = { day: number; items: number; reactionMs: number | null };
 
+/** مفاتيح المؤشرات التي تدخل في الحكم المختصر أعلى التقرير */
+export const VERDICT_KEYS = [
+  "activeRate",
+  "taskRate",
+  "itemsPerActive",
+  "notesPerDay",
+  "reaction",
+  "variability",
+  "falseStarts",
+] as const;
+export type VerdictKey = (typeof VERDICT_KEYS)[number];
+
 export type ClinicalReport = {
   today: number;
   status: TrendStatus;
@@ -54,7 +83,8 @@ export type ClinicalReport = {
   notes: { perDay: Compare; voiceShare: Compare };
   cadence: { itemsPerActiveDay: Compare };
   focus: { reactionMs: Compare; variabilityMs: Compare; falseStarts: Compare; checksRecent: number; checksBaseline: number };
-  movedOver10: string[]; // مفاتيح المؤشرات التي تغيّرت بأكثر من الحد
+  movedOver10: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت بأكثر من الحد (بأي اتجاه)
+  worse: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت نحو الأسوأ
   daily: DailyPoint[];
 };
 
@@ -79,18 +109,30 @@ export function trendWindows(
 export function compare(
   recent: number | null,
   baseline: number | null,
-  unit: ChangeUnit,
+  unitIn: ChangeUnit,
   nRecent = Infinity,
   nBase = Infinity,
   min = MIN_SAMPLE,
+  opts: CompareOpts = {},
 ): Compare {
   const enough = nRecent >= min && nBase >= min;
+  // مرجع صغير: النسبة تضخّم الفرق (0.4 ← 0 = −100%)، فنعرض الفرق المباشر
+  const unit: ChangeUnit =
+    unitIn === "pct" && opts.absBelow !== undefined && baseline !== null && Math.abs(baseline) < opts.absBelow
+      ? "abs"
+      : unitIn;
   let change: number | null = null;
   if (enough && recent !== null && baseline !== null) {
     if (unit === "pct") change = baseline !== 0 ? ((recent - baseline) / baseline) * 100 : null;
     else change = recent - baseline;
   }
-  return { recent, baseline, change, unit, enough };
+  const threshold = unit === "abs" ? (opts.absStep ?? Infinity) : MOVE_THRESHOLD;
+  const moved = change !== null && Math.abs(change) > threshold;
+  const dir = change === null ? 0 : Math.sign(change);
+  const worseIf = opts.worseIf ?? null;
+  const worse = moved && worseIf !== null && dir === (worseIf === "up" ? 1 : -1);
+  const better = moved && worseIf !== null && !worse;
+  return { recent, baseline, change, unit, enough, moved, worse, better };
 }
 
 /** ساعة التوقيت المحلي للمستخدم (الإمارات UTC+4) لتقسيم اليوم */
@@ -124,7 +166,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
 
   // الانتظام: نسبة الأيام النشطة (0–100)
   const rateIn = (w: Win | null) => (w ? (activeIn(w) / daysIn(w)) * 100 : null);
-  const recentRate = compare(rateIn(recentW), rateIn(baseW), "pts");
+  const recentRate = compare(rateIn(recentW), rateIn(baseW), "pts", Infinity, Infinity, MIN_SAMPLE, { worseIf: "down" });
 
   const total30 = Math.min(30, today);
   const active30 = [...itemDays.keys()].filter((day) => day > today - total30 && day <= today).length;
@@ -145,7 +187,9 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     return ts.length ? (ts.filter((t) => t.done).length / ts.length) * 100 : null;
   };
   const oldTasks = d.entries.filter((e) => e.kind === "task" && e.dayIndex <= today - 2);
-  const tasks = compare(taskRate(recentW), taskRate(baseW), "pts", tasksIn(recentW).length, tasksIn(baseW).length);
+  const tasks = compare(taskRate(recentW), taskRate(baseW), "pts", tasksIn(recentW).length, tasksIn(baseW).length, MIN_SAMPLE, {
+    worseIf: "down",
+  });
 
   // إيقاع اليوم: توزيع البنود على الفترات (0–100)
   const stampsIn = (w: Win | null) =>
@@ -177,7 +221,12 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     const ns = notesIn(w);
     return ns.length ? (ns.filter((n) => n.source === "voice").length / ns.length) * 100 : null;
   };
-  const perDay = compare(notesPerDay(recentW), notesPerDay(baseW), "pct");
+  // الملاحظات اليومية غالباً أقل من 1، فنعرض الفرق المباشر (ملاحظة/يوم) والحد الواضح 0.3
+  const perDay = compare(notesPerDay(recentW), notesPerDay(baseW), "pct", Infinity, Infinity, MIN_SAMPLE, {
+    worseIf: "down",
+    absBelow: 1,
+    absStep: 0.3,
+  });
   const voice = compare(voiceShare(recentW), voiceShare(baseW), "pts", notesIn(recentW).length, notesIn(baseW).length);
 
   // الوتيرة: البنود في كل يوم نشط
@@ -192,6 +241,8 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     "pct",
     activeDaysOf(recentW).length,
     activeDaysOf(baseW).length,
+    MIN_SAMPLE,
+    { worseIf: "down" },
   );
 
   // فحص التفاعل: المتوسط والتذبذب والضغطات المبكرة
@@ -200,22 +251,23 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
   const focusFalse = (w: Win | null) => avg(focusIn(w).map((f) => f.falseStarts));
   const nfR = focusIn(recentW).length;
   const nfB = focusIn(baseW).length;
-  const reactionMs = compare(focusAvg(recentW, "avgReactionMs"), focusAvg(baseW, "avgReactionMs"), "pct", nfR, nfB);
-  const variabilityMs = compare(focusAvg(recentW, "variabilityMs"), focusAvg(baseW, "variabilityMs"), "pct", nfR, nfB);
-  const falseStarts = compare(focusFalse(recentW), focusFalse(baseW), "abs", nfR, nfB);
+  const up = { worseIf: "up" as const };
+  const reactionMs = compare(focusAvg(recentW, "avgReactionMs"), focusAvg(baseW, "avgReactionMs"), "pct", nfR, nfB, MIN_SAMPLE, up);
+  const variabilityMs = compare(focusAvg(recentW, "variabilityMs"), focusAvg(baseW, "variabilityMs"), "pct", nfR, nfB, MIN_SAMPLE, up);
+  // الضغطات المبكرة أرقام صغيرة (0 أو 1 لكل فحص)، فنعرض الفرق المباشر والحد الواضح 0.2 لكل فحص
+  const falseStarts = compare(focusFalse(recentW), focusFalse(baseW), "abs", nfR, nfB, MIN_SAMPLE, { ...up, absStep: 0.2 });
 
-  const moved: [string, Compare][] = [
-    ["activeRate", recentRate],
-    ["taskRate", tasks],
-    ["notesPerDay", perDay],
-    ["itemsPerActive", cadence],
-    ["reaction", reactionMs],
-    ["variability", variabilityMs],
-    ["voiceShare", voice],
-  ];
-  const movedOver10 = moved
-    .filter(([, c]) => c.change !== null && Math.abs(c.change) > MOVE_THRESHOLD)
-    .map(([k]) => k);
+  const byKey: Record<VerdictKey, Compare> = {
+    activeRate: recentRate,
+    taskRate: tasks,
+    itemsPerActive: cadence,
+    notesPerDay: perDay,
+    reaction: reactionMs,
+    variability: variabilityMs,
+    falseStarts,
+  };
+  const movedOver10 = VERDICT_KEYS.filter((k) => byKey[k].moved);
+  const worse = VERDICT_KEYS.filter((k) => byKey[k].worse);
 
   // السلسلة اليومية للرسم: عدد البنود وزمن الاستجابة لكل يوم
   const daily: DailyPoint[] = [];
@@ -240,6 +292,27 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     cadence: { itemsPerActiveDay: cadence },
     focus: { reactionMs, variabilityMs, falseStarts, checksRecent: nfR, checksBaseline: nfB },
     movedOver10,
+    worse,
     daily,
   };
+}
+
+/**
+ * للديمو فقط: هل تحكي الأرقام قصة متسقة لتغيّر تدريجي نحو الأسوأ؟
+ * (المرجع جاهز، 3 مؤشرات على الأقل نحو الأسوأ منها زمن الاستجابة، ولا مؤشر تحسّن بشكل واضح)
+ * حتى لا يرى المحكّمون ديمو متناقضاً بسبب العشوائية، مثل نشاط أعلى مع "تراجع".
+ */
+export function isCoherentDecline(c: ClinicalReport): boolean {
+  if (c.status !== "ready") return false;
+  if (c.worse.length < 3 || !c.worse.includes("reaction")) return false;
+  const all = [
+    c.consistency.recentRate,
+    c.tasks.rate,
+    c.cadence.itemsPerActiveDay,
+    c.notes.perDay,
+    c.focus.reactionMs,
+    c.focus.variabilityMs,
+    c.focus.falseStarts,
+  ];
+  return !all.some((x) => x.better);
 }
