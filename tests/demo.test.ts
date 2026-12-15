@@ -114,7 +114,20 @@ test("demo speech markers: rare in the first two weeks, clearly more in the last
       const e = d.entries[x.entryIndex];
       assert.equal(e.dayIndex, x.dayIndex);
       assert.equal(e.source, x.source);
-      for (const m of x.markers) assert.ok(e.text.includes(m.quote), `quote "${m.quote}" not in "${e.text}"`);
+      for (const m of x.markers) {
+        assert.ok(e.text.includes(m.quote), `quote "${m.quote}" not in "${e.text}"`);
+        if (m.kind !== "repeat") continue;
+        // كل تكرار يحمل المرة الأولى، وهي موجودة فعلاً بيوم أبكر أو بنفس اليوم قبله، وغير معلّمة
+        assert.ok(m.earlier, "repeat without the earlier telling");
+        const firstDay = x.dayIndex - m.earlier.daysAgo;
+        assert.ok(m.earlier.daysAgo >= 0 && m.earlier.daysAgo <= 2, `daysAgo ${m.earlier.daysAgo}`);
+        const found = d.speechChecks.some(
+          (y) =>
+            y.dayIndex === firstDay && y.entryIndex !== null && y.entryIndex < x.entryIndex! &&
+            y.markers.length === 0 && d.entries[y.entryIndex].text === m.earlier!.quote,
+        );
+        assert.ok(found, `earlier telling not found on day ${firstDay}: "${m.earlier.quote}"`);
+      }
     }
   }
 });

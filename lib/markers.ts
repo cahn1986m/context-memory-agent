@@ -9,7 +9,9 @@
 
 export const MARKER_KINDS = ["repeat", "wordFinding", "timeConfusion", "trailing"] as const;
 export type MarkerKind = (typeof MARKER_KINDS)[number];
-export type Marker = { kind: MarkerKind; quote: string };
+/** للتكرار: الجملة السابقة التي أعادها (مقتطف قصير بلا أرقام) وعمرها بالأيام وقت التسجيل */
+export type EarlierTelling = { quote: string; daysAgo: number };
+export type Marker = { kind: MarkerKind; quote: string; earlier?: EarlierTelling };
 export type MarkerMethod = "claude" | "rules";
 
 /** جملة سابقة للمريض نفسه، مع عمرها بالأيام (0 = اليوم) */
@@ -35,7 +37,7 @@ Marker kinds:
 - "timeConfusion": the stated day, date, month or time of day conflicts with today's real date and time given below, or the person is unsure what day/date/time it is, or treats a past event as still coming (or the reverse) in a way that conflicts with the earlier sentences. Normal planning ("tomorrow", "next Monday") is NOT a marker.
 - "trailing": the sentence breaks off or abandons its thought ("كنت بدي... شو كنت بدي قول", "رحت عند... خلص مش مهم", "I went to the... never mind", "I forgot what I was saying").
 
-For each marker give "quote": the exact words from the NEW sentence that show it (copy them character for character, at most 12 words). Never quote the earlier sentences. Never diagnose. Use the ${TOOL_NAME} tool. Do not reply in plain text.`;
+For each marker give "quote": the exact words from the NEW sentence that show it (copy them character for character, at most 12 words). For "repeat", also give "earlier": the number of the earlier sentence that it repeats, as numbered in the list. Never quote the earlier sentences. Never diagnose. Use the ${TOOL_NAME} tool. Do not reply in plain text.`;
 
 const TOOL = {
   name: TOOL_NAME,
@@ -51,6 +53,10 @@ const TOOL = {
           properties: {
             kind: { type: "string", enum: [...MARKER_KINDS] },
             quote: { type: "string", description: "Exact words copied from the new sentence." },
+            earlier: {
+              type: "integer",
+              description: "For repeat only: the number of the earlier sentence that the new sentence repeats.",
+            },
           },
           required: ["kind", "quote"],
         },
@@ -97,7 +103,7 @@ export function todayLine(now: Date = new Date()): string {
 /** نص الطلب: السياق ثم الجملة الجديدة */
 export function buildUserMessage(sentence: string, prior: PriorSentence[], now: Date = new Date()): string {
   const ago = (d: number) => (d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`);
-  const lines = prior.slice(-MAX_PRIOR).map((p) => `- [${ago(p.daysAgo)}] ${p.text.slice(0, 300)}`);
+  const lines = prior.slice(-MAX_PRIOR).map((p, i) => `${i + 1}. [${ago(p.daysAgo)}] ${p.text.slice(0, 300)}`);
   return [
     `Today is ${todayLine(now)}.`,
     "",
@@ -110,10 +116,23 @@ export function buildUserMessage(sentence: string, prior: PriorSentence[], now: 
 }
 
 /**
+ * مقتطف قصير من الجملة السابقة التي أُعيدت، ليرى الطبيب المرتين معاً.
+ * الأرقام تُخفى (قد تكون مبالغ)، والقص عند حد كلمة.
+ */
+export function earlierQuote(text: string): string {
+  const t = text.replace(/[0-9٠-٩][0-9٠-٩.,،]*/g, "…").replace(/\s+/g, " ").trim();
+  if (t.length <= MAX_QUOTE) return t;
+  const cut = t.slice(0, MAX_QUOTE - 1);
+  const sp = cut.lastIndexOf(" ");
+  return `${(sp > 30 ? cut.slice(0, sp) : cut).trim()}…`;
+}
+
+/**
  * تحقق صارم من رد Claude: نوع معروف، واقتباس موجود فعلاً داخل الجملة الجديدة (ضد الاختلاق)،
  * وبلا تكرار لنفس النوع.
  */
-export function sanitizeMarkers(input: unknown, sentence: string): Marker[] {
+export function sanitizeMarkers(input: unknown, sentence: string, prior: PriorSentence[] = []): Marker[] {
+  const shown = prior.slice(-MAX_PRIOR);
   if (!input || typeof input !== "object") return [];
   const raw = (input as Record<string, unknown>).markers;
   if (!Array.isArray(raw)) return [];
@@ -128,7 +147,13 @@ export function sanitizeMarkers(input: unknown, sentence: string): Marker[] {
     const nq = normText(quote);
     if (!nq || !hay.includes(nq)) continue;
     if (out.some((m) => m.kind === kind)) continue;
-    out.push({ kind, quote });
+    const m: Marker = { kind, quote };
+    // رقم الجملة السابقة يُترجم هنا إلى نصها من قائمتنا نحن، فلا يمكن لـ Claude أن يختلقه
+    const n = it.earlier;
+    if (kind === "repeat" && typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= shown.length) {
+      m.earlier = { quote: earlierQuote(shown[n - 1].text), daysAgo: shown[n - 1].daysAgo };
+    }
+    out.push(m);
   }
   return out;
 }
@@ -168,7 +193,7 @@ export async function detectMarkers(sentence: string, prior: PriorSentence[], no
         const usage = data.usage
           ? { inputTokens: data.usage.input_tokens ?? 0, outputTokens: data.usage.output_tokens ?? 0 }
           : null;
-        if (block) return { markers: sanitizeMarkers(block.input, sentence), method: "claude", usage };
+        if (block) return { markers: sanitizeMarkers(block.input, sentence, prior), method: "claude", usage };
         return { markers: detectMarkersByRules(sentence, prior, now), method: "rules", usage };
       }
     } catch {
@@ -233,7 +258,13 @@ export function detectMarkersByRules(sentence: string, prior: PriorSentence[], _
   if (isQuestion) {
     const mine = tokens(n);
     const hit = prior.find((p) => p.daysAgo <= 2 && jaccard(mine, tokens(normText(p.text))) >= 0.6);
-    if (hit) out.push({ kind: "repeat", quote: sentence.trim().slice(0, MAX_QUOTE) });
+    if (hit) {
+      out.push({
+        kind: "repeat",
+        quote: sentence.trim().slice(0, MAX_QUOTE),
+        earlier: { quote: earlierQuote(hit.text), daysAgo: hit.daysAgo },
+      });
+    }
   }
   return out;
 }
@@ -246,7 +277,15 @@ export function parseStored(v: unknown): Marker[] {
     if (!r || typeof r !== "object") continue;
     const it = r as Record<string, unknown>;
     if (!MARKER_KINDS.includes(it.kind as MarkerKind) || typeof it.quote !== "string") continue;
-    out.push({ kind: it.kind as MarkerKind, quote: it.quote.slice(0, MAX_QUOTE) });
+    const m: Marker = { kind: it.kind as MarkerKind, quote: it.quote.slice(0, MAX_QUOTE) };
+    const e = it.earlier as Record<string, unknown> | undefined;
+    if (
+      m.kind === "repeat" && e && typeof e === "object" && typeof e.quote === "string" &&
+      typeof e.daysAgo === "number" && Number.isInteger(e.daysAgo) && e.daysAgo >= 0
+    ) {
+      m.earlier = { quote: e.quote.slice(0, MAX_QUOTE), daysAgo: e.daysAgo };
+    }
+    out.push(m);
   }
   return out;
 }

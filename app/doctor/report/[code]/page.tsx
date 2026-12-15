@@ -253,7 +253,7 @@ export default async function ReportPage({
   });
   // أمثلة العلامات: من آخر 7 أيام إن كان المرجع جاهزاً، وإلا من كل الدورة. مثالان لكل نوع، الأحدث أولاً
   const exampleWin = c.hasBaseline ? c.recentWin : ([1, c.today] as [number, number]);
-  const examples = {} as Record<SpeechKind, { day: number; quote: string }[]>;
+  const examples = {} as Record<SpeechKind, { day: number; quote: string; earlier?: { day: number; quote: string } }[]>;
   for (const kind of SPEECH_KINDS) {
     const seen = new Set<string>();
     examples[kind] = [];
@@ -262,7 +262,12 @@ export default async function ReportPage({
       for (const m of row.markers) {
         if (m.kind !== kind || seen.has(m.quote) || examples[kind].length >= 2) continue;
         seen.add(m.quote);
-        examples[kind].push({ day: row.dayIndex, quote: m.quote });
+        examples[kind].push({
+          day: row.dayIndex,
+          quote: m.quote,
+          // التكرار يُعرض مع المرة الأولى ويومها، ليتأكد الطبيب بنفسه أنها القصة نفسها
+          earlier: m.earlier ? { day: row.dayIndex - m.earlier.daysAgo, quote: m.earlier.quote } : undefined,
+        });
       }
     }
   }
@@ -430,7 +435,25 @@ export default async function ReportPage({
               </h3>
               {anyExample ? (
                 <ul className="space-y-1 text-sm">
-                  {SPEECH_KINDS.filter((k) => examples[k].length > 0).map((k) => (
+                  {SPEECH_KINDS.filter((k) => examples[k].length > 0).map((k) =>
+                    examples[k].some((ex) => ex.earlier) ? (
+                      <li key={k} className="space-y-1">
+                        <span className="text-stone-500">{tt(SPEECH_LABEL[k])}:</span>
+                        {examples[k].map((ex, i) => (
+                          <div key={i} className="ms-3 border-s-2 border-stone-200 ps-3">
+                            <div>
+                              <bdi className="text-ink">«{ex.quote}»</bdi>{" "}
+                              <span className="text-xs text-stone-400">({tt("spDay", { n: ex.day })})</span>
+                            </div>
+                            {ex.earlier && (
+                              <div className="text-xs text-stone-500">
+                                {tt("spFirstTold", { n: ex.earlier.day })}: <bdi>«{ex.earlier.quote}»</bdi>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </li>
+                    ) : (
                     <li key={k}>
                       <span className="text-stone-500">{tt(SPEECH_LABEL[k])}: </span>
                       {examples[k].map((ex, i) => (
@@ -441,7 +464,8 @@ export default async function ReportPage({
                         </span>
                       ))}
                     </li>
-                  ))}
+                    ),
+                  )}
                 </ul>
               ) : (
                 <p className="text-sm text-stone-500">{tt("spNoExamples")}</p>
@@ -520,14 +544,6 @@ export default async function ReportPage({
           <Stat label={tt("financeDays")} value={String(r.finance.activeDays)} />
         </div>
         <p className="text-xs text-stone-500">{tt("s3Note")}</p>
-      </Card>
-
-      <Card title={tt("s4")}>
-        <div className="grid grid-cols-2 gap-3">
-          <Stat label={tt("repeatedRate")} value={pct(r.repetition.rate)} />
-          <Stat label={tt("repeatedOf")} value={`${r.repetition.repeated} / ${r.repetition.compared}`} />
-        </div>
-        <p className="text-xs text-stone-500">{tt("s4Note")}</p>
       </Card>
 
       <Card title={tt("s5")}>

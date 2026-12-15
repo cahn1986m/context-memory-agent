@@ -1,5 +1,3 @@
-import { jaccard, uniqueTokens } from "./text";
-
 // مؤشرات مجمّعة فقط: لا تحتوي على نصوص أو مبالغ أو أسماء. تُحسب من النشاط الفعلي للمستخدم.
 export type ReportInput = {
   checkIns: { dayIndex: number; sleep: number; pressure: number }[];
@@ -21,7 +19,6 @@ export type Report = {
   itemsPerActiveDay: number | null;
   tasks: { total: number; done: number; rate: number | null };
   finance: { expenseCount: number; incomeCount: number; activeDays: number };
-  repetition: { rate: number | null; repeated: number; compared: number };
   bySleep: GroupRow[]; // 3 جيد، 2 متوسط، 1 ضعيف (itemsPerDay: متوسط البنود، completion: إنجاز المهام)
   byPressure: GroupRow[]; // 1 منخفض، 2 متوسط، 3 مرتفع
 };
@@ -54,17 +51,6 @@ export function buildReport(d: ReportInput): Report {
   const allTasks = d.entries.filter((e) => e.kind === "task");
   const doneTasks = allTasks.filter((e) => e.done).length;
 
-  // تكرار البنود: نسبة الملاحظات/المهام الشبيهة (>= 60%) بسابقتها، دون عرض أي نص
-  const sorted = [...d.entries].sort((a, b) => a.dayIndex - b.dayIndex || a.createdAt.getTime() - b.createdAt.getTime());
-  const seen: string[][] = [];
-  let repeated = 0;
-  for (const e of sorted) {
-    const toks = uniqueTokens(e.text);
-    if (seen.some((prev) => jaccard(toks, prev) >= 0.6)) repeated++;
-    seen.push(toks);
-  }
-  const compared = Math.max(0, sorted.length - 1);
-
   // المقارنة حسب النوم وضغط العمل (على مستوى اليوم)
   const groupRows = (field: "sleep" | "pressure", keys: number[]): GroupRow[] =>
     keys.map((key) => {
@@ -93,7 +79,6 @@ export function buildReport(d: ReportInput): Report {
       incomeCount: d.transactions.filter((t) => t.kind === "income").length,
       activeDays: new Set(d.transactions.map((t) => t.dayIndex)).size,
     },
-    repetition: { rate: compared ? repeated / compared : null, repeated, compared },
     bySleep: groupRows("sleep", [3, 2, 1]),
     byPressure: groupRows("pressure", [1, 2, 3]),
   };

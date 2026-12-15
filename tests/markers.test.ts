@@ -61,3 +61,33 @@ test("synthetic set is labelled for every kind and has negatives", () => {
   assert.ok(EVAL_CASES.filter((c) => !c.expect.length).length >= 10);
   assert.equal(new Set(EVAL_CASES.map((c) => c.id)).size, EVAL_CASES.length);
 });
+
+test("sanitizeMarkers: a repeat carries the earlier sentence it repeats, taken from our own list", () => {
+  const prior = [
+    { text: "Paid 250 for the car wash", daysAgo: 2 },
+    { text: "My son Omar visited in the evening and brought sweets", daysAgo: 1 },
+  ];
+  const s = "My son Omar visited in the evening and brought sweets";
+  const out = sanitizeMarkers({ markers: [{ kind: "repeat", quote: "My son Omar visited", earlier: 2 }] }, s, prior);
+  assert.deepEqual(out, [
+    { kind: "repeat", quote: "My son Omar visited", earlier: { quote: "My son Omar visited in the evening and brought sweets", daysAgo: 1 } },
+  ]);
+  // رقم خارج القائمة يُهمل، والعلامة تبقى بلا "المرة الأولى"
+  const bad = sanitizeMarkers({ markers: [{ kind: "repeat", quote: "My son Omar visited", earlier: 9 }] }, s, prior);
+  assert.deepEqual(bad, [{ kind: "repeat", quote: "My son Omar visited" }]);
+  // الأرقام في الجملة السابقة لا تظهر للطبيب
+  const money = sanitizeMarkers({ markers: [{ kind: "repeat", quote: "car wash", earlier: 1 }] }, "Paid for the car wash", prior);
+  assert.equal(money[0].earlier?.quote, "Paid … for the car wash");
+});
+
+test("parseStored: keeps a valid earlier telling on a repeat only", () => {
+  assert.deepEqual(parseStored([{ kind: "repeat", quote: "x", earlier: { quote: "y", daysAgo: 2 } }]), [
+    { kind: "repeat", quote: "x", earlier: { quote: "y", daysAgo: 2 } },
+  ]);
+  assert.deepEqual(parseStored([{ kind: "trailing", quote: "x", earlier: { quote: "y", daysAgo: 2 } }]), [
+    { kind: "trailing", quote: "x" },
+  ]);
+  assert.deepEqual(parseStored([{ kind: "repeat", quote: "x", earlier: { quote: "y", daysAgo: -1 } }]), [
+    { kind: "repeat", quote: "x" },
+  ]);
+});

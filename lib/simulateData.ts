@@ -91,7 +91,12 @@ export function demoDrift(day: number, days: number): number {
   return clamp((day - DEMO_DRIFT_FROM) / (days - DEMO_DRIFT_FROM), 0, 1);
 }
 
-export type SimMarker = { kind: "repeat" | "wordFinding" | "timeConfusion" | "trailing"; quote: string };
+export type SimMarker = {
+  kind: "repeat" | "wordFinding" | "timeConfusion" | "trailing";
+  quote: string;
+  /** للتكرار: المرة السابقة التي حُكيت فيها القصة، وعمرها بالأيام */
+  earlier?: { quote: string; daysAgo: number };
+};
 
 export type SimData = {
   checkIns: { cycleId: string; dayIndex: number; sleep: number; pressure: number }[];
@@ -195,8 +200,9 @@ export function generateCycleData(opts: {
           // تكرار القصة: نفس ملاحظة من آخر 3 أيام، كأنها جديدة
           const recentStory = pastNotes.filter((n) => n.day >= day - 2 && STORY_TEXTS.includes(n.text));
           if (r < 0.35 && recentStory.length) {
-            text = recentStory[Math.floor(rand() * recentStory.length)].text;
-            markers.push({ kind: "repeat", quote: text.split(" ").slice(0, 8).join(" ") });
+            const told = recentStory[Math.floor(rand() * recentStory.length)];
+            text = told.text;
+            markers.push({ kind: "repeat", quote: text, earlier: { quote: told.text, daysAgo: day - told.day } });
           } else {
             const pool = r < 0.6 ? WORD_FINDING_NOTES : r < 0.8 ? TIME_NOTES : TRAILING_NOTES;
             const kind = r < 0.6 ? "wordFinding" : r < 0.8 ? "timeConfusion" : "trailing";
@@ -228,8 +234,9 @@ export function generateCycleData(opts: {
         // قصة حكاها بآخر 3 أيام، يعيدها كأنها جديدة
         const told = pastNotes.filter((n) => n.day >= day - 2 && n.day < day && STORY_TEXTS.includes(n.text));
         if (r < 0.4 && told.length) {
-          text = told[Math.floor(rand() * told.length)].text;
-          markers.push({ kind: "repeat", quote: text.split(" ").slice(0, 8).join(" ") });
+          const first = told[Math.floor(rand() * told.length)];
+          text = first.text;
+          markers.push({ kind: "repeat", quote: text, earlier: { quote: first.text, daysAgo: day - first.day } });
         } else {
           const kind: SimMarker["kind"] = r < 0.7 ? "wordFinding" : r < 0.88 ? "timeConfusion" : "trailing";
           const t = pick(kind === "wordFinding" ? WORD_FINDING_NOTES : kind === "timeConfusion" ? TIME_NOTES : TRAILING_NOTES);
