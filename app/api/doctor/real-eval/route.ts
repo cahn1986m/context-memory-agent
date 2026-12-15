@@ -25,11 +25,15 @@ export async function POST(req: NextRequest) {
   });
   const recs: Recording[] = rows
     .filter((r) => r.entry?.text)
-    .map((r) => ({
-      text: r.entry!.text,
-      got: parseStored(r.markers).map((m) => m.kind as RealKind),
-      method: r.method,
-      source: r.source,
-    }));
+    .map((r) => {
+      const markers = parseStored(r.markers);
+      // الملاحظة المحفوظة نص منقّح وأحياناً ملخّص؛ الاقتباسات من الكلام الخام، فتُضاف للمطابقة فقط
+      return {
+        text: [r.entry!.text, ...markers.map((m) => m.quote)].join(" "),
+        got: markers.map((m) => m.kind as RealKind),
+        method: r.method,
+        source: r.source,
+      };
+    });
   return NextResponse.json({ ok: true, score: scoreReal(REAL_SCRIPT, recs) });
 }
