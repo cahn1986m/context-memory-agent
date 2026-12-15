@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateCycleData, generateDemoData, demoDrift } from "../lib/simulateData.ts";
-import { buildClinical, isCoherentDecline, VERDICT_KEYS, type ClinicalInput } from "../lib/clinical.ts";
+import { buildClinical, isCoherentDecline, VERDICT_KEYS, SPEECH_MIN, type ClinicalInput } from "../lib/clinical.ts";
 import type { SimData } from "../lib/simulateData.ts";
 
 /** بيانات الديمو إلى مدخلات التقرير، مع فحوص الكلام */
@@ -72,6 +72,15 @@ test("loaded demo always tells one story: nothing improves, reaction gets worse"
     assert.ok(c.worse.length >= 3);
     assert.ok(c.worse.includes("speech"), `run ${i}: speech markers did not rise`);
     assert.ok(c.notes.voiceShare.enough, `run ${i}: voice share has too few data`);
+    // عيّنة كافية بالفترتين، وتكرار القصة يبين بآخر أسبوع
+    assert.ok(c.speech.any.enough, `run ${i}: speech sample too small`);
+    assert.ok(c.speech.sentencesRecent >= SPEECH_MIN, `run ${i}: only ${c.speech.sentencesRecent} recent sentences`);
+    assert.ok(c.speech.counts.byKind.repeat.recent >= 2, `run ${i}: no repeated story in the last week`);
+    // الرسم اليومي نسبة، مش نعم أو لا: فيه قيم بين 0 و100 بآخر أسبوع
+    assert.ok(
+      c.daily.slice(-7).some((p) => p.markerShare !== null && p.markerShare > 0 && p.markerShare < 100),
+      `run ${i}: daily chart is only 0 or 100`,
+    );
     for (const k of VERDICT_KEYS) {
       const cmp = {
         activeRate: c.consistency.recentRate,

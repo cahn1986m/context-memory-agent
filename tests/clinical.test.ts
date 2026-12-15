@@ -2,7 +2,7 @@
 // تشغيل: npm test (يستخدم مشغّل الاختبارات المدمج في Node، بلا مكتبات إضافية)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildClinical, compare, trendWindows, type ClinicalInput } from "../lib/clinical.ts";
+import { buildClinical, compare, trendWindows, SPEECH_MIN, type ClinicalInput } from "../lib/clinical.ts";
 
 const close = (a: number | null, b: number, eps = 1e-6) => {
   assert.notEqual(a, null);
@@ -145,6 +145,25 @@ test("buildClinical: memory markers in speech compared with the patient's own fi
   assert.equal(c.speech.byKind.trailing.moved, false);
   assert.ok(c.worse.includes("speech"));
   assert.equal(c.daily[25].markers, 1);
+  close(c.daily[25].markerShare, 50);
+  assert.deepEqual(c.speech.counts.any, { recent: 7, baseline: 1 });
+  assert.deepEqual(c.speech.counts.byKind.repeat, { recent: 7, baseline: 0 });
+});
+
+test("buildClinical: too few checked sentences in the last week shows a small sample, not a change", () => {
+  const input = cycle(30, () => 400, () => true);
+  input.speech = [];
+  for (let day = 1; day <= 30; day++) {
+    // أول أسبوعين جملتان يومياً، وآخر أسبوع جملة كل يومين (أقل من الحد)
+    if (day <= 23 || day % 2 === 0) input.speech.push({ dayIndex: day, kinds: day >= 24 ? ["repeat"] : [] });
+    if (day <= 14) input.speech.push({ dayIndex: day, kinds: [] });
+  }
+  const c = buildClinical(input);
+  assert.ok(c.speech.sentencesRecent < SPEECH_MIN);
+  assert.equal(c.speech.any.enough, false);
+  assert.equal(c.speech.any.change, null);
+  assert.ok(!c.worse.includes("speech"));
+  assert.equal(c.speech.counts.any.recent, c.speech.sentencesRecent);
 });
 
 test("buildClinical: no speech data means no speech change, not a fake zero", () => {

@@ -18,18 +18,42 @@ const NOTE_TEXTS = [
   "Still waiting for a reply from finance",
   "A colleague helped me with the new file",
   "Needed more focus after lunch",
+];
+// قصص من حياة المريض: هي التي يعيدها لاحقاً كأنها جديدة (علامة التكرار)
+export const STORY_TEXTS = [
   "My son Omar visited in the evening and brought sweets",
   "Had lunch with Sara from the design team, she is moving to Abu Dhabi",
   "The new manager asked me to lead the Thursday presentation",
   "My sister called, her daughter got into medical school",
+  "Met my old friend Hassan at the mall, we studied together in college",
+  "Our neighbor's cat had four kittens this week",
+  "My brother is planning a trip to Oman with his family",
+  "Found my father's old watch while cleaning the cupboard",
+];
+// جمل يومية عادية من المفكرة الصوتية (روتين، وليست تكراراً)
+const DIARY_TEXTS = [
+  "Woke up early and had breakfast with my wife",
+  "Walked for twenty minutes after work",
+  "Cooked lentil soup for dinner tonight",
+  "Watched the football match with my brother",
+  "Paid the electricity bill on the app",
+  "The traffic on the way home was heavy",
+  "Read a few pages of my book before sleeping",
+  "Called my mother, she is feeling better",
+  "Bought fruit and bread from the market",
+  "Fixed the kitchen tap myself",
+  "Helped my daughter with her math homework",
+  "Took my car for an oil change",
 ];
 
 // جمل فيها علامات ذاكرة (بيانات محاكاة). quote = الكلمات التي تُظهر العلامة كما هي في الجملة
 type MarkerText = { text: string; quote: string };
 const WORD_FINDING_NOTES: MarkerText[] = [
   { text: "Left the, what's it called, the charger at the office", quote: "what's it called" },
-  { text: "Couldn't find the thing you open the files cabinet with", quote: "the thing you open the files cabinet with" },
+  { text: "Couldn't find the thing you open the filing cabinet with", quote: "the thing you open the filing cabinet with" },
   { text: "Talked to the man from, you know, that place with the papers", quote: "you know, that place with the papers" },
+  { text: "Put the milk in the, the cold box, the white thing", quote: "the cold box, the white thing" },
+  { text: "Lost the small thing for the TV again", quote: "the small thing for the TV" },
 ];
 const WORD_FINDING_TASKS: MarkerText[] = [
   { text: "Bring the thing for the projector to the meeting", quote: "the thing for the projector" },
@@ -38,13 +62,16 @@ const WORD_FINDING_TASKS: MarkerText[] = [
 const TIME_NOTES: MarkerText[] = [
   { text: "Is it Thursday today? I thought the presentation was today", quote: "Is it Thursday today?" },
   { text: "Not sure what day it is, the week feels mixed up", quote: "Not sure what day it is" },
+  { text: "Got dressed for work, then remembered it is Friday", quote: "then remembered it is Friday" },
+  { text: "Thought it was morning when I woke up, but it was evening", quote: "Thought it was morning" },
 ];
 const TIME_TASKS: MarkerText[] = [
-  { text: "What day is the team meeting? Ask the manager", quote: "What day is the team meeting?" },
+  { text: "Meeting with the manager tomorrow, or was it today?", quote: "or was it today?" },
 ];
 const TRAILING_NOTES: MarkerText[] = [
   { text: "Wanted to tell Sara about the... never mind", quote: "never mind" },
   { text: "Went to the bank and then the... I forgot what I was saying", quote: "I forgot what I was saying" },
+  { text: "My brother said that the... where was I", quote: "where was I" },
 ];
 const MONEY = [
   { kind: "expense", amount: 5, category: "food", note: "coffee with colleagues" },
@@ -80,7 +107,12 @@ export type SimData = {
 
 /** احتمال أن تحمل الجملة علامة ذاكرة: نادر في أول أسبوعين، ويرتفع مع التغيّر التدريجي */
 export function demoMarkerChance(drift: number): number {
-  return 0.04 + drift * 0.5;
+  return 0.03 + drift * 0.32;
+}
+
+/** عدد جمل المفكرة الصوتية في اليوم النشط: 3–5 في البداية، وتقل قليلاً مع التغيّر */
+export function demoDiaryCount(drift: number, r: number): number {
+  return clamp(Math.round(4 - drift * 1.2 + (r - 0.5) * 2), 2, 5);
 }
 
 export function generateCycleData(opts: {
@@ -98,7 +130,9 @@ export function generateCycleData(opts: {
   const pastNotes: { day: number; text: string }[] = [];
 
   for (let day = 1; day <= days; day++) {
-    const dayStart = startedAt.getTime() + (day - 1) * DAY_MS;
+    // منتصف ليل الإمارات (UTC+4) لليوم، حتى تقع الأوقات في ساعات اليوم الصحيحة بتقسيم اليوم
+    const UAE_MS = 4 * 3600 * 1000;
+    const dayStart = Math.floor((startedAt.getTime() + UAE_MS) / DAY_MS) * DAY_MS - UAE_MS + (day - 1) * DAY_MS;
     const drift = demoDrift(day, days);
     const sleep = clamp(Math.round(2 + (rand() - 0.5) * 2), 1, 3);
     const pressure = clamp(Math.round(2 + (rand() - 0.5) * 2), 1, 3);
@@ -159,7 +193,7 @@ export function generateCycleData(opts: {
         if (marked) {
           const r = rand();
           // تكرار القصة: نفس ملاحظة من آخر 3 أيام، كأنها جديدة
-          const recentStory = pastNotes.filter((n) => n.day >= day - 2 && NOTE_TEXTS.indexOf(n.text) >= 4);
+          const recentStory = pastNotes.filter((n) => n.day >= day - 2 && STORY_TEXTS.includes(n.text));
           if (r < 0.35 && recentStory.length) {
             text = recentStory[Math.floor(rand() * recentStory.length)].text;
             markers.push({ kind: "repeat", quote: text.split(" ").slice(0, 8).join(" ") });
@@ -181,6 +215,36 @@ export function generateCycleData(opts: {
         out.transactions.push({ cycleId, dayIndex: day, kind: m.kind, amount: m.amount, category: m.category, note: m.note, createdAt });
         out.speechChecks.push({ cycleId, dayIndex: day, source: "text", markers: [], entryIndex: null });
       }
+    }
+
+    // المفكرة الصوتية: 3–5 جمل قصيرة مساءً بصوت المريض، وهي أغلب ما يفحصه Claude
+    const nDiary = demoDiaryCount(drift, rand());
+    for (let k = 0; k < nDiary; k++) {
+      const createdAt = new Date(dayStart + (20 * 60 + k * 4) * 60 * 1000);
+      const markers: SimMarker[] = [];
+      let text: string;
+      if (rand() < demoMarkerChance(drift)) {
+        const r = rand();
+        // قصة حكاها بآخر 3 أيام، يعيدها كأنها جديدة
+        const told = pastNotes.filter((n) => n.day >= day - 2 && n.day < day && STORY_TEXTS.includes(n.text));
+        if (r < 0.4 && told.length) {
+          text = told[Math.floor(rand() * told.length)].text;
+          markers.push({ kind: "repeat", quote: text.split(" ").slice(0, 8).join(" ") });
+        } else {
+          const kind: SimMarker["kind"] = r < 0.7 ? "wordFinding" : r < 0.88 ? "timeConfusion" : "trailing";
+          const t = pick(kind === "wordFinding" ? WORD_FINDING_NOTES : kind === "timeConfusion" ? TIME_NOTES : TRAILING_NOTES);
+          text = t.text;
+          markers.push({ kind, quote: t.quote });
+        }
+      } else {
+        // قصة جديدة لم يحكها بآخر 4 أيام، أو جملة روتين عادية
+        const recent = new Set(pastNotes.filter((n) => n.day >= day - 4).map((n) => n.text));
+        const fresh = STORY_TEXTS.filter((x) => !recent.has(x));
+        text = rand() < 0.45 && fresh.length ? pick(fresh) : pick(DIARY_TEXTS);
+        pastNotes.push({ day, text });
+      }
+      out.entries.push({ cycleId, dayIndex: day, text, source: "voice", kind: "note", done: false, createdAt });
+      out.speechChecks.push({ cycleId, dayIndex: day, source: "voice", markers, entryIndex: out.entries.length - 1 });
     }
   }
   return out;

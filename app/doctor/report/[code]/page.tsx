@@ -9,6 +9,7 @@ import {
   BASELINE_DAYS,
   VERDICT_KEYS,
   SPEECH_KINDS,
+  SPEECH_MIN,
   type Compare,
   type SpeechKind,
 } from "@/lib/clinical";
@@ -72,8 +73,8 @@ const RHYTHM_KEY: Record<"morning" | "midday" | "evening" | "late", Key> = {
 };
 
 /** نص التغيّر: % نسبي للأعداد والأزمنة، نقاط للنسب، وفرق مباشر للأرقام الصغيرة */
-function changeText(c: Compare, tt: TT): string {
-  if (!c.enough) return tt("trendFew");
+function changeText(c: Compare, tt: TT, fewKey: Key = "trendFew"): string {
+  if (!c.enough) return tt(fewKey);
   if (c.change === null) return "—";
   const sign = c.change > 0 ? "+" : c.change < 0 ? "−" : "";
   const mag = Math.abs(c.change);
@@ -88,7 +89,16 @@ function CmpTable({
   tt,
   showBase,
 }: {
-  rows: { label: string; c: Compare; fmt: (n: number) => string; flag?: boolean }[];
+  rows: {
+    label: string;
+    c: Compare;
+    fmt: (n: number) => string;
+    flag?: boolean;
+    /** العدد خلف النسبة بكل فترة، مثل "2 من 7" */
+    n?: { base: string; recent: string };
+    /** نص العيّنة الصغيرة الخاص بالمؤشر بدل "بيانات قليلة" */
+    fewKey?: Key;
+  }[];
   tt: TT;
   showBase: boolean;
 }) {
@@ -110,8 +120,16 @@ function CmpTable({
           return (
             <tr key={r.label} className="border-b border-stone-100">
               <td className="py-2 text-start">{r.label}</td>
-              {showBase && <td className="py-2 text-center">{baseline === null ? "—" : r.fmt(baseline)}</td>}
-              <td className="py-2 text-center">{recent === null ? "—" : r.fmt(recent)}</td>
+              {showBase && (
+                <td className="py-2 text-center">
+                  {baseline === null ? "—" : r.fmt(baseline)}
+                  {r.n && <span className="block text-[11px] text-stone-400">{r.n.base}</span>}
+                </td>
+              )}
+              <td className="py-2 text-center">
+                {recent === null ? "—" : r.fmt(recent)}
+                {r.n && <span className="block text-[11px] text-stone-400">{r.n.recent}</span>}
+              </td>
               {showBase && (
                 <td className="py-2 text-center">
                   <span
@@ -125,7 +143,7 @@ function CmpTable({
                     }
                     title={clear ? tt("trendWorseMark") : undefined}
                   >
-                    {changeText(r.c, tt)}
+                    {changeText(r.c, tt, r.fewKey)}
                   </span>
                 </td>
               )}
@@ -267,6 +285,11 @@ export default async function ReportPage({
   const worseText = c.worse.map((k) => tt(MOVED_KEY[k])).join(lang === "ar" ? "، " : ", ");
   const leftToTrend = Math.max(0, TREND_FROM_DAY - c.today);
   const baselineActive = c.daily.slice(0, BASELINE_DAYS).filter((p) => p.items > 0).length;
+  // "2 من 7": عدد الجمل التي فيها العلامة من كل الجمل المفحوصة بالفترة
+  const spN = (x: { recent: number; baseline: number }) => ({
+    base: tt("spOf", { k: x.baseline, n: c.speech.sentencesBaseline }),
+    recent: tt("spOf", { k: x.recent, n: c.speech.sentencesRecent }),
+  });
   const trendRows = [
     { label: tt("trendActive"), c: c.consistency.recentRate, fmt: pctOf, flag: true },
     { label: tt("taskRate"), c: c.tasks.rate, fmt: pctOf, flag: true },
@@ -275,12 +298,19 @@ export default async function ReportPage({
     { label: tt("c7Reaction"), c: c.focus.reactionMs, fmt: f0, flag: true },
     { label: tt("c7Var"), c: c.focus.variabilityMs, fmt: f0, flag: true },
     { label: tt("c7False"), c: c.focus.falseStarts, fmt: f2, flag: true },
-    { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true },
+    { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true, n: spN(c.speech.counts.any), fewKey: "spSmall" as Key },
     { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf },
   ];
   const speechTableRows = [
-    { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true },
-    ...SPEECH_KINDS.map((k) => ({ label: tt(SPEECH_LABEL[k]), c: c.speech.byKind[k], fmt: pctOf, flag: true })),
+    { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true, n: spN(c.speech.counts.any), fewKey: "spSmall" as Key },
+    ...SPEECH_KINDS.map((k) => ({
+      label: tt(SPEECH_LABEL[k]),
+      c: c.speech.byKind[k],
+      fmt: pctOf,
+      flag: true,
+      n: spN(c.speech.counts.byKind[k]),
+      fewKey: "spSmall" as Key,
+    })),
   ];
   const chartCommon = {
     days: c.today,
@@ -391,7 +421,7 @@ export default async function ReportPage({
             <CmpTable tt={tt} showBase={c.hasBaseline} rows={speechTableRows} />
             <p className="text-xs text-stone-500">
               {c.hasBaseline
-                ? tt("spCounts", { b: c.speech.sentencesBaseline, r: c.speech.sentencesRecent })
+                ? tt("spCounts", { b: c.speech.sentencesBaseline, r: c.speech.sentencesRecent, m: SPEECH_MIN })
                 : tt("spCountsAll", { n: speechRows.length })}
             </p>
             <div className="space-y-2">
@@ -421,7 +451,8 @@ export default async function ReportPage({
               {...chartCommon}
               title={tt("chartMarkers")}
               mode="bar"
-              values={c.daily.map((p) => p.markers)}
+              percent
+              values={c.daily.map((p) => p.markerShare)}
             />
             {byRules > 0 && <p className="text-xs text-amber-800">{tt("spRules", { n: byRules })}</p>}
           </>

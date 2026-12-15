@@ -61,9 +61,19 @@ export const RECENT_DAYS = 7; // آخر أسبوع
 export const TREND_FROM_DAY = BASELINE_DAYS + RECENT_DAYS; // أول يوم تظهر فيه المقارنة بلا تداخل (21)
 export const MIN_BASELINE_ACTIVE = 5; // أقل عدد أيام نشطة بأول أسبوعين ليكون المرجع موثوقاً
 export const MIN_SAMPLE = 3; // أقل عيّنة لكل مؤشر بكل فترة
+/** أقل عدد جمل مفحوصة بكل فترة حتى نحسب تغيّر علامات الكلام (جملة وحدة تحت هالحد بتحرّك النسبة كتير) */
+export const SPEECH_MIN = 12;
 export const MOVE_THRESHOLD = 10; // تغيّر واضح: أكثر من 10% أو 10 نقاط
 
-export type DailyPoint = { day: number; items: number; reactionMs: number | null; markers: number };
+export type DailyPoint = {
+  day: number;
+  items: number;
+  reactionMs: number | null;
+  /** عدد جمل اليوم التي فيها علامة */
+  markers: number;
+  /** نسبة جمل اليوم التي فيها علامة (0–100)، و null إن لم تُفحص جمل ذلك اليوم */
+  markerShare: number | null;
+};
 
 /** مفاتيح المؤشرات التي تدخل في الحكم المختصر أعلى التقرير */
 export const VERDICT_KEYS = [
@@ -91,11 +101,20 @@ export type ClinicalReport = {
   cadence: { itemsPerActiveDay: Compare };
   focus: { reactionMs: Compare; variabilityMs: Compare; falseStarts: Compare; checksRecent: number; checksBaseline: number };
   /** علامات الذاكرة في الكلام: نسبة الجمل التي فيها علامة (أي نوع، ولكل نوع)، بالنقاط المئوية */
-  speech: { any: Compare; byKind: Record<SpeechKind, Compare>; sentencesRecent: number; sentencesBaseline: number };
+  speech: {
+    any: Compare;
+    byKind: Record<SpeechKind, Compare>;
+    sentencesRecent: number;
+    sentencesBaseline: number;
+    /** عدد الجمل التي فيها العلامة بكل فترة، لعرض "2 من 7" جنب النسبة */
+    counts: { any: SpeechCount; byKind: Record<SpeechKind, SpeechCount> };
+  };
   movedOver10: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت بأكثر من الحد (بأي اتجاه)
   worse: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت نحو الأسوأ
   daily: DailyPoint[];
 };
+
+export type SpeechCount = { recent: number; baseline: number };
 
 const inWin = (day: number, w: Win) => day >= w[0] && day <= w[1];
 const daysIn = (w: Win) => w[1] - w[0] + 1;
@@ -271,10 +290,15 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
   // علامات الذاكرة في الكلام: نسبة الجمل المفحوصة التي فيها علامة (0–100)، والأسوأ = ارتفاعها
   const speechAll = d.speech ?? [];
   const speechIn = (w: Win | null) => (w ? speechAll.filter((x) => inWin(x.dayIndex, w)) : []);
+  const countWith = (w: Win | null, test: (kinds: string[]) => boolean) => speechIn(w).filter((x) => test(x.kinds)).length;
   const shareWith = (w: Win | null, test: (kinds: string[]) => boolean) => {
-    const xs = speechIn(w);
-    return xs.length ? (xs.filter((x) => test(x.kinds)).length / xs.length) * 100 : null;
+    const n = speechIn(w).length;
+    return n ? (countWith(w, test) / n) * 100 : null;
   };
+  const countsOf = (test: (kinds: string[]) => boolean): SpeechCount => ({
+    recent: countWith(recentW, test),
+    baseline: countWith(baseW, test),
+  });
   const nsR = speechIn(recentW).length;
   const nsB = speechIn(baseW).length;
   const speechAny = compare(
@@ -283,7 +307,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     "pts",
     nsR,
     nsB,
-    MIN_SAMPLE,
+    SPEECH_MIN,
     up,
   );
   const byKind = {} as Record<SpeechKind, Compare>;
@@ -294,7 +318,7 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
       "pts",
       nsR,
       nsB,
-      MIN_SAMPLE,
+      SPEECH_MIN,
       up,
     );
   }
@@ -320,6 +344,10 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
       items: itemDays.get(day) ?? 0,
       reactionMs: avg(d.focus.filter((f) => f.dayIndex === day).map((f) => f.avgReactionMs)),
       markers: speechAll.filter((x) => x.dayIndex === day && x.kinds.length > 0).length,
+      markerShare: (() => {
+        const xs = speechAll.filter((x) => x.dayIndex === day);
+        return xs.length ? (xs.filter((x) => x.kinds.length > 0).length / xs.length) * 100 : null;
+      })(),
     });
   }
 
@@ -335,7 +363,19 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     notes: { perDay, voiceShare: voice },
     cadence: { itemsPerActiveDay: cadence },
     focus: { reactionMs, variabilityMs, falseStarts, checksRecent: nfR, checksBaseline: nfB },
-    speech: { any: speechAny, byKind, sentencesRecent: nsR, sentencesBaseline: nsB },
+    speech: {
+      any: speechAny,
+      byKind,
+      sentencesRecent: nsR,
+      sentencesBaseline: nsB,
+      counts: {
+        any: countsOf((k) => k.length > 0),
+        byKind: Object.fromEntries(SPEECH_KINDS.map((kind) => [kind, countsOf((k) => k.includes(kind))])) as Record<
+          SpeechKind,
+          SpeechCount
+        >,
+      },
+    },
     movedOver10,
     worse,
     daily,
@@ -351,7 +391,11 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
 export function isCoherentDecline(c: ClinicalReport): boolean {
   if (c.status !== "ready") return false;
   if (c.worse.length < 3 || !c.worse.includes("reaction")) return false;
-  if (c.speech.sentencesBaseline > 0 && !c.worse.includes("speech")) return false;
+  if (c.speech.sentencesBaseline > 0) {
+    if (!c.worse.includes("speech")) return false;
+    // أقوى علامة ذاكرة (تكرار القصة) لازم تبين بآخر أسبوع، مش بس بالأنواع الأسهل
+    if (c.speech.counts.byKind.repeat.recent < 2) return false;
+  }
   // الديمو لا يعرض "بيانات قليلة" لنسبة الصوت
   if (!c.notes.voiceShare.enough) return false;
   const all = [

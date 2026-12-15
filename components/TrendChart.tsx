@@ -29,6 +29,7 @@ export function TrendChart({
   legendRecent,
   legendAvg,
   dayLabel,
+  percent = false,
 }: {
   title: string;
   /** قيمة لكل يوم من 1 إلى days (null = لا بيانات ذلك اليوم) */
@@ -43,6 +44,8 @@ export function TrendChart({
   legendRecent: string;
   legendAvg: string;
   dayLabel: string;
+  /** القيم نسب مئوية: محور من 0 إلى 100 وأرقام صحيحة مع % */
+  percent?: boolean;
 }) {
   const n = Math.max(days, 1);
   const known = values.filter((v): v is number => v !== null);
@@ -50,7 +53,7 @@ export function TrendChart({
 
   // المحور العمودي: الأعمدة تبدأ من الصفر، والنقاط حول مداها الفعلي
   let lo = mode === "bar" ? 0 : Math.min(...known);
-  let hi = Math.max(...known);
+  let hi = percent ? 100 : Math.max(...known);
   if (mode === "dot") {
     const pad = Math.max(10, (hi - lo) * 0.15);
     lo = Math.max(0, lo - pad);
@@ -73,7 +76,7 @@ export function TrendChart({
   };
   const baseAvg = showWindows ? avgIn(baseWin) : null;
   const recentAvg = showWindows ? avgIn(recentWin) : null;
-  const fmt = (v: number) => (hi >= 100 ? String(Math.round(v)) : v.toFixed(1));
+  const fmt = (v: number) => (percent ? `${Math.round(v)}%` : hi >= 100 ? String(Math.round(v)) : v.toFixed(1));
 
   const ticks = [1, 7, 14, 21, n].filter((d, i, a) => d <= n && a.indexOf(d) === i);
 
