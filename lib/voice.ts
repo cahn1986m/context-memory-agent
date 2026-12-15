@@ -27,6 +27,8 @@ export type VoiceCall = {
   measure: VoiceMeasure | null;
   model: string | null;
   usage: { inputTokens: number; outputTokens: number } | null;
+  /** سبب عدم وجود قياس، للتشخيص فقط (بلا صوت ولا نص): noKey، fewWords، أو رد Gemini */
+  problem: string | null;
 };
 
 const PROMPT = `You are measuring speech timing in a short voice note. Listen to the audio itself.
@@ -109,10 +111,10 @@ type GeminiResponse = {
 /** يرسل التسجيل إلى Gemini. يجرب النماذج بالترتيب إن كان النموذج غير متاح أو وصل حدّه */
 export async function measureVoice(audio: Buffer, mime: string, transcript: string): Promise<VoiceCall> {
   const key = process.env.GEMINI_API_KEY?.trim();
-  const none: VoiceCall = { measure: null, model: null, usage: null };
-  if (!key) return none;
+  const fail = (problem: string): VoiceCall => ({ measure: null, model: null, usage: null, problem });
+  if (!key) return fail("noKey");
   const words = countWords(transcript);
-  if (words < 3) return none;
+  if (words < 3) return fail("fewWords");
 
   const own = process.env.GEMINI_MODEL?.trim();
   const models = own ? [own, ...GEMINI_MODELS.filter((m) => m !== own)] : GEMINI_MODELS;
@@ -126,6 +128,7 @@ export async function measureVoice(audio: Buffer, mime: string, transcript: stri
     generationConfig: { responseMimeType: "application/json", temperature: 0 },
   });
 
+  const tried: string[] = [];
   for (const model of models) {
     let res: Response;
     try {
@@ -138,16 +141,18 @@ export async function measureVoice(audio: Buffer, mime: string, transcript: stri
       });
     } catch {
       console.warn("[voice] gemini request failed", model);
-      return none;
-    }
-    if (res.status === 404 || res.status === 429 || res.status === 403) {
-      // النموذج غير متاح لهذا المفتاح، أو حد الخطة المجانية: جرّب التالي
-      console.warn("[voice] gemini http", res.status, model);
+      tried.push(`${model}: no answer`);
       continue;
     }
     if (!res.ok) {
-      console.warn("[voice] gemini http", res.status, model);
-      return none;
+      // رسالة Google نفسها (مثل نوع ملف غير مدعوم) تفيد التشخيص ولا تحوي بيانات المريض
+      const err = (await res.json().catch(() => ({}))) as { error?: { message?: unknown } };
+      const why = typeof err.error?.message === "string" ? err.error.message.slice(0, 160) : "";
+      console.warn("[voice] gemini http", res.status, model, why);
+      tried.push(`${model}: ${res.status}${why ? ` ${why}` : ""}`);
+      // 404 أو 403 أو 429: النموذج غير متاح لهذا المفتاح أو حد الخطة المجانية، جرّب التالي
+      if (res.status === 404 || res.status === 429 || res.status === 403) continue;
+      return { measure: null, model: null, usage: null, problem: tried.join(" | ") };
     }
     const data = (await res.json().catch(() => ({}))) as GeminiResponse;
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
@@ -159,6 +164,7 @@ export async function measureVoice(audio: Buffer, mime: string, transcript: stri
     return {
       measure,
       model,
+      problem: measure ? null : "unreadable",
       usage: u
         ? {
             inputTokens: u.promptTokenCount ?? 0,
@@ -167,5 +173,5 @@ export async function measureVoice(audio: Buffer, mime: string, transcript: stri
         : null,
     };
   }
-  return none;
+  return fail(tried.join(" | ") || "noModel");
 }

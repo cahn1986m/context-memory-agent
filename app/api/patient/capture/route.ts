@@ -224,6 +224,7 @@ export async function POST(req: NextRequest) {
             costUsd: 0, // الخطة المجانية
           });
         }
+        if (!v.measure) console.warn("[voice] not measured", v.problem);
         if (v.measure) {
           await prisma.voiceCheck.create({
             data: { cycleId: cycle.id, entryId, dayIndex: day, method: "gemini", model: v.model, ...v.measure },

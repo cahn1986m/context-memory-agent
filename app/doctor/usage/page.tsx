@@ -4,6 +4,7 @@ import { PRICES, elevenScribePerHour } from "@/lib/pricing";
 import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
 import { MarkerEval } from "@/components/MarkerEval";
+import { VoiceMeasure } from "@/components/VoiceMeasure";
 import { EVAL_CASES } from "@/lib/markerEval";
 
 export const dynamic = "force-dynamic";
@@ -135,6 +136,8 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
       <Table title={tt("uAll")} rows={all} tt={tt} />
 
       <MarkerEval lang={lang} cases={EVAL_CASES.length} />
+
+      <VoiceMeasure lang={lang} />
 
       <section className="card space-y-1 text-xs text-stone-500">
         <p>
