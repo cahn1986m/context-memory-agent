@@ -10,6 +10,8 @@ import { claudeCost } from "@/lib/pricing";
 import { recordUsage } from "@/lib/usage";
 import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
 import { measureVoice } from "@/lib/voice";
+import { deleteAfterMeasure } from "@/lib/audioRetention";
+import { deleteClip, purgeExpiredClips } from "@/lib/audioPurge";
 
 // 60 ثانية: قياس الصوت بـ Gemini يجري بعد الرد على المريض، فلا يزيد انتظاره
 export const maxDuration = 60;
@@ -210,8 +212,12 @@ export async function POST(req: NextRequest) {
     ]);
     // قياس الوقفات والتردد وسرعة الكلام: Gemini يسمع التسجيل نفسه بعد الرد على المريض.
     // الكلمات تُعدّ من النص الخام كما قاله. أي فشل (حد الخطة المجانية مثلاً) لا يمس الملاحظة
+    // بعد القياس يُحذف التسجيل نفسه ويبقى النص والأرقام. إن فشل القياس يبقى حتى ينجح زر إعادة القياس أو تمر 24 ساعة
     const entryId = entryIds[0];
+    const clipAt = new Date();
     after(async () => {
+      let measured = false;
+      let problem: string | null = null;
       try {
         const v = await measureVoice(bytes, mime, markerText);
         if (v.usage && v.model) {
@@ -225,13 +231,21 @@ export async function POST(req: NextRequest) {
           });
         }
         if (!v.measure) console.warn("[voice] not measured", v.problem);
+        problem = v.problem;
         if (v.measure) {
           await prisma.voiceCheck.create({
             data: { cycleId: cycle.id, entryId, dayIndex: day, method: "gemini", model: v.model, ...v.measure },
           });
+          measured = true;
         }
       } catch {
         console.warn("[voice] save failed");
+      }
+      try {
+        if (deleteAfterMeasure(measured, problem)) await deleteClip(entryId, clipAt);
+        await purgeExpiredClips();
+      } catch {
+        console.warn("[audio] delete failed");
       }
     });
   }

@@ -1284,7 +1284,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
                     ? e.done
                       ? tt("taskDone")
                       : tt("task")
-                    : e.hasAudio
+                    : e.hasAudio || e.source === "voice"
                       ? tt("recording")
                       : tt("note")}
                 </span>

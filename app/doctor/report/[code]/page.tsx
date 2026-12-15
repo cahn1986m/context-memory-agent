@@ -21,6 +21,9 @@ import { LangToggle } from "@/components/LangToggle";
 import { t, parseLang, type Key, type Lang } from "@/lib/i18n";
 import { planAdherence, MODULE_KEYS } from "@/lib/plan";
 import { dayIndexOf } from "@/lib/cycle";
+import { DoctorGate } from "@/components/DoctorGate";
+import { accessFromCookies } from "@/lib/doctorSession";
+import { canSeeCycle } from "@/lib/doctorAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -280,7 +283,13 @@ export default async function ReportPage({
       planActivities: { select: { dayIndex: true, module: true } },
     },
   });
-  if (!cycle) notFound();
+  // بلا كلمة سر لا نكشف حتى إن كان الكود موجوداً
+  const access = await accessFromCookies();
+  if (!cycle) {
+    if (access.full) notFound();
+    return <DoctorGate needFull />;
+  }
+  if (!canSeeCycle(access, cycle)) return <DoctorGate needFull />;
 
   const r: Report = buildReport(cycle);
   const [speechRows, voiceRows] = await Promise.all([loadSpeech(cycle.id), loadVoice(cycle.id)]);

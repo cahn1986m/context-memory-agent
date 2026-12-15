@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { LangToggle } from "@/components/LangToggle";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key, type Lang } from "@/lib/i18n";
+import { PasswordForm } from "@/components/DoctorGate";
 import { MODULE_IDS, MODULE_KEYS, PLAN_DURATIONS, type ModuleId } from "@/lib/plan";
 
 type CycleRow = {
@@ -194,15 +195,39 @@ function DoctorInner() {
   const [notice, setNotice] = useState<string | null>(null);
   // يظهر بعد تحميل الديمو، سواء من بوابة الدخول (?demo=1) أو من هذه الصفحة
   const [demoReady, setDemoReady] = useState(false);
+  // "full" بكلمة السر، "demo" لعرض ديمو هذا المتصفح فقط
+  const [access, setAccess] = useState<"full" | "demo" | null>(null);
+  // القائمة لا تُعرض فارغة قبل وصولها: "No cycles yet" تظهر فقط بعد تحميل ناجح فعلاً
+  const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
+  const isFull = access === "full";
+  const [showPw, setShowPw] = useState(false);
 
   useEffect(() => {
     if (params.get("demo") === "1") setDemoReady(true);
   }, [params]);
 
+  // أول فتحة قد تصادف قاعدة بيانات نائمة: نعيد المحاولة مرتين قبل إظهار الخطأ
   const load = useCallback(async () => {
-    const res = await fetch("/api/doctor/cycles", { cache: "no-store" });
-    const data = await res.json();
-    setCycles(data.cycles ?? []);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch("/api/doctor/cycles", { cache: "no-store" });
+        if (res.status === 401) {
+          window.location.reload();
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          setCycles(data.cycles ?? []);
+          setAccess(data.access === "full" ? "full" : "demo");
+          setLoadState("ok");
+          return;
+        }
+      } catch {
+        // نعيد المحاولة
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    setLoadState((s) => (s === "ok" ? s : "error"));
   }, []);
 
   useEffect(() => {
@@ -254,6 +279,11 @@ function DoctorInner() {
     load();
   }
 
+  async function lockPortal() {
+    await fetch("/api/doctor/login", { method: "DELETE" });
+    window.location.href = `/doctor?lang=${lang}`;
+  }
+
   async function resetDemo() {
     if (!window.confirm(tt("resetConfirm"))) return;
     setBusy("reset");
@@ -282,6 +312,19 @@ function DoctorInner() {
         <LangToggle lang={lang} />
       </header>
 
+      {access === "demo" && (
+        <section className="card flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50/70">
+          <p className="text-sm text-amber-900">{tt("docDemoMode")}</p>
+          {showPw ? (
+            <PasswordForm lang={lang} onDone={() => load()} />
+          ) : (
+            <button className="btn-ghost text-sm" onClick={() => setShowPw(true)}>
+              {tt("docSignInFull")}
+            </button>
+          )}
+        </section>
+      )}
+
       {demoReady && (
         <section className="card flex flex-wrap items-center justify-between gap-3 border-sage-300 bg-sage-50/60">
           <div className="space-y-0.5">
@@ -296,12 +339,14 @@ function DoctorInner() {
 
       <section className="card space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <button className="btn-primary w-full" onClick={createCycle}>
-              {tt("createCode")}
-            </button>
-            <p className="text-xs text-stone-500">{tt("createHint")}</p>
-          </div>
+          {isFull && (
+            <div className="space-y-2">
+              <button className="btn-primary w-full" onClick={createCycle}>
+                {tt("createCode")}
+              </button>
+              <p className="text-xs text-stone-500">{tt("createHint")}</p>
+            </div>
+          )}
           <div className="space-y-2">
             <button className="btn-ghost w-full" onClick={loadDemo} disabled={busy === "demo"}>
               {busy === "demo" ? tt("demoLoading") : tt("loadDemo")}
@@ -326,15 +371,26 @@ function DoctorInner() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-medium">{tt("cyclesTitle")}</h2>
-          <button
-            className="text-xs text-stone-500 underline underline-offset-4 hover:text-rose-700"
-            onClick={resetDemo}
-            disabled={busy === "reset"}
-          >
-            {tt("resetDemo")}
-          </button>
+          {isFull && (
+            <button
+              className="text-xs text-stone-500 underline underline-offset-4 hover:text-rose-700"
+              onClick={resetDemo}
+              disabled={busy === "reset"}
+            >
+              {tt("resetDemo")}
+            </button>
+          )}
         </div>
-        {!cycles.length && <p className="card text-center text-stone-500">{tt("noCycles")}</p>}
+        {loadState === "loading" && !cycles.length && <p className="card text-center text-stone-500">{tt("loading")}</p>}
+        {loadState === "error" && !cycles.length && (
+          <div className="card space-y-2 text-center">
+            <p className="text-sm text-rose-700">{tt("cyclesLoadFailed")}</p>
+            <button className="btn-ghost text-sm" onClick={() => { setLoadState("loading"); load(); }}>
+              {tt("retry")}
+            </button>
+          </div>
+        )}
+        {loadState === "ok" && !cycles.length && <p className="card text-center text-stone-500">{tt("noCycles")}</p>}
         {cycles.map((c) => (
           <div key={c.code} className="card space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -397,11 +453,16 @@ function DoctorInner() {
       </section>
 
       <footer className="space-y-2 pt-2 text-center text-sm">
-        <div>
-          <Link href={`/doctor/usage?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
-            {tt("uTitle")}
-          </Link>
-        </div>
+        {isFull && (
+          <div className="flex flex-wrap justify-center gap-4">
+            <Link href={`/doctor/usage?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
+              {tt("uTitle")}
+            </Link>
+            <button className="text-stone-500 underline underline-offset-4 hover:text-rose-700" onClick={lockPortal}>
+              {tt("docLock")}
+            </button>
+          </div>
+        )}
         <Link href={`/?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
           {tt("patientPortal")}
         </Link>

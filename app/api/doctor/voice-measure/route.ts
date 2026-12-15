@@ -1,5 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { accessFromRequest } from "@/lib/doctorSession";
+import { deleteAfterMeasure } from "@/lib/audioRetention";
+import { deleteClip, purgeExpiredClips } from "@/lib/audioPurge";
 import { measureVoice } from "@/lib/voice";
 import { recordUsage } from "@/lib/usage";
 
@@ -11,7 +14,10 @@ const BUDGET_MS = 40000; // يتوقف قبل حد الدالة (60 ث) ويعي
 
 // يقيس بـ Gemini التسجيلات الحقيقية الأحدث التي لم يُقَس صوتها بعد (مثلاً إن فشل القياس وقت الحفظ).
 // يحفظ كل قياس ناجح، ويعيد لكل تسجيل: وقته، والنتيجة أو سبب الفشل. لا يعيد نص المريض ولا صوته.
-export async function POST() {
+export async function POST(req: NextRequest) {
+  if (!accessFromRequest(req).full) return NextResponse.json({ error: "errDoctorLocked" }, { status: 401 });
+  // التسجيلات التي فشل قياسها ومرّ عليها 24 ساعة تُحذف أولاً، فلا تُقاس
+  await purgeExpiredClips();
   const clips = await prisma.audioClip.findMany({
     where: { entry: { voiceChecks: { none: {} }, cycle: { isDemo: false } } },
     orderBy: { createdAt: "desc" },
@@ -68,6 +74,8 @@ export async function POST() {
         },
       });
     }
+    // بعد قياس ناجح يُحذف التسجيل نفسه (للتسجيلات الجديدة فقط)، ويبقى النص والأرقام
+    if (deleteAfterMeasure(!!m, v.problem)) await deleteClip(c.entry.id, c.createdAt);
     const min = m && m.seconds > 0 ? m.seconds / 60 : null;
     results.push({
       at: c.createdAt.toISOString(),

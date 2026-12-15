@@ -40,7 +40,7 @@ const en = {
   welcomeP2:
     "Your doctor sees counts, plus a few short quotes that show memory markers. Never amounts.",
   welcomeP3:
-    "AI (Claude, ElevenLabs, Gemini) handles your text and voice only to organize your day and to measure pauses in your speech. During this test, Gemini runs on a free plan where Google may use recordings to improve its products.",
+    "AI (Claude, ElevenLabs, Gemini) handles your text and voice only to organize your day and to measure pauses in your speech. Your recordings are deleted once they are measured, and within 24 hours at the latest. We keep the written text and the speech numbers (pace, pauses), not your voice. During this test, Gemini runs on a free plan where Google may use recordings to improve its products.",
   transcribing: "Transcribing...",
   transcribeFailed: "Could not transcribe audio, please try again or type your note.",
   listening: "Listening...",
@@ -229,7 +229,7 @@ const en = {
   typeSentence: "Type a sentence...",
   add: "Add",
   adding: "...",
-  audioAttached: "Your recording will be saved with this sentence.",
+  audioAttached: "Your recording is used to write this sentence and measure your speech, then deleted.",
   savedPrefix: "Saved: ",
   saveFailed: "Could not save",
   // الحالة اليومية
@@ -298,7 +298,7 @@ const en = {
   uPricesEleven: "ElevenLabs Scribe: ${e} per audio hour (official pricing page, estimate).",
   uEstimateAudio: "Audio minutes for ElevenLabs are estimated from file size, not measured. Rows marked ≈ are estimates.",
   uEstimate: "These are estimates. Confirm them against your provider billing dashboards.",
-  uNoLogin: "This page has no login, like the doctor portal. Do not make it public with real patient data.",
+  uNoLogin: "This page needs the doctor password. Recordings are deleted after they are measured, so only recent ones waiting for a retry appear here.",
   uSpeech: "Speech-to-text",
   uClaude: "Claude Haiku",
   uKindTranscribe: "transcribe",
@@ -478,6 +478,22 @@ const en = {
   errCodeMissing: "Enter the referral code.",
   errCodeNotFound: "Code not found",
   errTooLargeRecording: "Recording is too large.",
+  // قفل بوابة الطبيب
+  gateTitle: "Doctor portal is locked",
+  gateBody: "Enter the doctor password to see real patients and their reports.",
+  gatePassword: "Doctor password",
+  gateUnlock: "Unlock",
+  gateDemoTitle: "Just looking? Open the demo",
+  gateDemoBody: "Creates a sample 30-day patient. You will see only that demo, never real patients.",
+  gateNeedFull: "This page needs the doctor password.",
+  errDoctorWrongPassword: "Wrong password.",
+  errDoctorNoPassword: "The doctor password is not set up on the server yet.",
+  errDoctorLocked: "This needs the doctor password.",
+  docDemoMode: "Demo view: you see only the demo opened in this browser. Real patients need the doctor password.",
+  docSignInFull: "Sign in with the password",
+  docLock: "Lock the doctor portal",
+  cyclesLoadFailed: "Could not load the list.",
+  retry: "Try again",
 };
 
 const ar: typeof en = {
@@ -511,7 +527,7 @@ const ar: typeof en = {
   welcomeP2:
     "يرى طبيبك الأعداد، ومعها اقتباسات قصيرة تُظهر علامات الذاكرة. لا يرى مبالغك.",
   welcomeP3:
-    "يعالج Claude وElevenLabs وGemini نصوصك وصوتك فقط لتنظيم يومك ولقياس الوقفات بكلامك. خلال هذه التجربة يعمل Gemini بخطة مجانية تسمح لـ Google باستخدام التسجيلات لتحسين منتجاتها.",
+    "يعالج Claude وElevenLabs وGemini نصوصك وصوتك فقط لتنظيم يومك ولقياس الوقفات بكلامك. يُحذف تسجيلك الصوتي بعد قياسه، وخلال 24 ساعة كحد أقصى. نحتفظ بالنص المكتوب وأرقام الكلام (السرعة والوقفات)، لا بصوتك. خلال هذه التجربة يعمل Gemini بخطة مجانية تسمح لـ Google باستخدام التسجيلات لتحسين منتجاتها.",
   transcribing: "جارٍ تحويل الصوت...",
   transcribeFailed: "تعذّر تحويل الصوت، حاول مرة أخرى أو اكتب النص يدوياً",
   listening: "جارٍ الاستماع...",
@@ -693,7 +709,7 @@ const ar: typeof en = {
   typeSentence: "اكتب جملتك هنا...",
   add: "أضف",
   adding: "...",
-  audioAttached: "سيُحفظ تسجيلك الصوتي مع هذه الجملة.",
+  audioAttached: "يُستخدم تسجيلك لكتابة هذه الجملة وقياس كلامك، ثم يُحذف.",
   savedPrefix: "تم الحفظ: ",
   saveFailed: "تعذّر الحفظ",
   sleepLastNight: "نومك البارحة",
@@ -760,7 +776,7 @@ const ar: typeof en = {
   uPricesEleven: "ElevenLabs Scribe: ‏${e} للساعة من الصوت (صفحة الأسعار الرسمية، تقدير).",
   uEstimateAudio: "دقائق الصوت لـ ElevenLabs تقديرية من حجم الملف وليست مقاسة. الصفوف المعلَّمة بـ ≈ تقديرية.",
   uEstimate: "هذه تقديرات. راجعها على لوحات الفوترة لدى المزوّدين.",
-  uNoLogin: "هذه الصفحة بلا تسجيل دخول كبوابة الطبيب. لا تنشرها علناً مع بيانات مرضى حقيقية.",
+  uNoLogin: "هذه الصفحة تحتاج كلمة سر الطبيب. التسجيلات تُحذف بعد قياسها، فلا يظهر هنا إلا الحديث منها المنتظر لإعادة القياس.",
   uSpeech: "تفريغ الصوت",
   uClaude: "Claude Haiku",
   uKindTranscribe: "تفريغ",
@@ -927,6 +943,22 @@ const ar: typeof en = {
   errCodeMissing: "أدخل كود الإحالة.",
   errCodeNotFound: "الكود غير موجود",
   errTooLargeRecording: "التسجيل كبير جداً.",
+  // قفل بوابة الطبيب
+  gateTitle: "بوابة الطبيب مقفلة",
+  gateBody: "أدخل كلمة سر الطبيب لرؤية المرضى الحقيقيين وتقاريرهم.",
+  gatePassword: "كلمة سر الطبيب",
+  gateUnlock: "افتح",
+  gateDemoTitle: "للتجربة فقط؟ افتح الديمو",
+  gateDemoBody: "ينشئ مريضاً تجريبياً لـ 30 يوماً. سترى هذا الديمو فقط، ولا ترى أي مريض حقيقي.",
+  gateNeedFull: "هذه الصفحة تحتاج كلمة سر الطبيب.",
+  errDoctorWrongPassword: "كلمة السر غير صحيحة.",
+  errDoctorNoPassword: "كلمة سر الطبيب غير مضبوطة على الخادم بعد.",
+  errDoctorLocked: "هذا يحتاج كلمة سر الطبيب.",
+  docDemoMode: "عرض الديمو: ترى فقط الديمو الذي فُتح من هذا المتصفح. المرضى الحقيقيون يحتاجون كلمة سر الطبيب.",
+  docSignInFull: "ادخل بكلمة السر",
+  docLock: "اقفل بوابة الطبيب",
+  cyclesLoadFailed: "تعذّر تحميل القائمة.",
+  retry: "حاول مرة أخرى",
 };
 
 export const dict = { en, ar } as const;

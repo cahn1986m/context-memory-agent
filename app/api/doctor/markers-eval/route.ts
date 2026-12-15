@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { accessFromRequest } from "@/lib/doctorSession";
 import { detectMarkers, MARKER_MODEL, type MarkerKind, type MarkerMethod } from "@/lib/markers";
 import { EVAL_CASES, EVAL_NOW, scoreEval } from "@/lib/markerEval";
 import { claudeCost } from "@/lib/pricing";
@@ -9,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 // فحص دقة علامات الكلام على جمل اختبار مصطنعة (lib/markerEval.ts). لا يقرأ ولا يكتب بيانات مرضى.
 // يسجّل استهلاك Claude فقط، كأي طلب آخر.
-export async function POST() {
+export async function POST(req: NextRequest) {
+  if (!accessFromRequest(req).full) return NextResponse.json({ error: "errDoctorLocked" }, { status: 401 });
   const results: { id: string; got: MarkerKind[]; method: MarkerMethod }[] = [];
   let inTok = 0;
   let outTok = 0;

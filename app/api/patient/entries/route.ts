@@ -51,12 +51,6 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  if (audio) {
-    const mime = (audio.type || "audio/webm").split(";")[0];
-    await prisma.$transaction([
-      prisma.audioClip.create({ data: { entryId: entry.id, mime, data: Buffer.from(await audio.arrayBuffer()) } }),
-      prisma.entry.update({ where: { id: entry.id }, data: { audioMime: mime } }),
-    ]);
-  }
-  return NextResponse.json({ ok: true, hasAudio: !!audio });
+  // التسجيل الصوتي لا يُحفظ من هذا المسار: الصوت يُقاس ويُحذف فقط عبر /api/patient/capture
+  return NextResponse.json({ ok: true, hasAudio: false });
 }

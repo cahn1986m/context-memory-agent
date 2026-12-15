@@ -7,6 +7,8 @@ import { MarkerEval } from "@/components/MarkerEval";
 import { RealEval } from "@/components/RealEval";
 import { VoiceMeasure } from "@/components/VoiceMeasure";
 import { EVAL_CASES } from "@/lib/markerEval";
+import { DoctorGate } from "@/components/DoctorGate";
+import { accessFromCookies } from "@/lib/doctorSession";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +116,7 @@ function Table({ title, rows, tt }: { title: string; rows: Agg[]; tt: TT }) {
 
 export default async function UsagePage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const { lang: rawLang } = await searchParams;
+  if (!(await accessFromCookies()).full) return <DoctorGate needFull />;
   const lang: Lang = parseLang(rawLang);
   const tt: TT = (k, v) => t(lang, k, v);
 
