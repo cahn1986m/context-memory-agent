@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { LangToggle } from "@/components/LangToggle";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key } from "@/lib/i18n";
@@ -21,8 +20,6 @@ export function DoctorGate({ needFull = false }: { needFull?: boolean }) {
 function GateInner({ needFull }: { needFull: boolean }) {
   const [lang] = useLang();
   const tt = (k: Key) => t(lang, k);
-  const router = useRouter();
-  const pathname = usePathname();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<"pw" | "demo" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +40,8 @@ function GateInner({ needFull }: { needFull: boolean }) {
       return;
     }
     setPassword("");
-    router.refresh();
+    // تحميل كامل للصفحة: القفل داخل التخطيط (layout) ولا يُعاد رسمه بتنقّل عادي
+    window.location.reload();
   }
 
   async function openDemo() {
@@ -55,8 +53,7 @@ function GateInner({ needFull }: { needFull: boolean }) {
       setError(tt("resetFailed"));
       return;
     }
-    if (pathname === "/doctor") router.refresh();
-    router.push(`/doctor?lang=${lang}&demo=1`);
+    window.location.href = `/doctor?lang=${lang}&demo=1`;
   }
 
   return (
