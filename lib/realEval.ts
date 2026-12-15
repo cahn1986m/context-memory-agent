@@ -76,7 +76,7 @@ export function similarity(a: string, b: string): number {
   return (2 * inter) / (A.size + B.size);
 }
 
-export const MATCH_MIN = 0.4;
+export const MATCH_MIN = 0.5;
 
 /**
  * مطابقة التسجيلات (بترتيب حفظها) مع أسطر النص (بترتيبها)، مع الحفاظ على الترتيب:

@@ -967,7 +967,7 @@ export type Key = keyof typeof en;
 /** ترجمة مع استبدال المتغيرات مثل {day} */
 export function t(lang: Lang, key: Key, vars?: Record<string, string | number>): string {
   let s: string = dict[lang][key] ?? dict.en[key];
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }
 
