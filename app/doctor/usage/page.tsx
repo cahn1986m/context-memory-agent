@@ -42,9 +42,17 @@ function Table({ title, rows, tt }: { title: string; rows: Agg[]; tt: TT }) {
         ? tt("uKindClassify")
         : k === "markers"
           ? tt("uKindMarkers")
-          : k;
+          : k === "voice"
+            ? tt("uKindVoice")
+            : k;
   const providerLabel = (p: string) =>
-    p === "elevenlabs" ? tt("uEleven") : p === "groq" ? `${tt("uSpeech")} (Groq)` : tt("uClaude");
+    p === "elevenlabs"
+      ? tt("uEleven")
+      : p === "groq"
+        ? `${tt("uSpeech")} (Groq)`
+        : p === "google"
+          ? tt("uGemini")
+          : tt("uClaude");
 
   return (
     <section className="card space-y-3">
@@ -139,6 +147,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
         </p>
         <p>{tt("uPricesEleven", { e: elevenScribePerHour() })}</p>
         <p>{tt("uEstimateAudio")}</p>
+        <p>{tt("uGeminiNote")}</p>
         <p>{tt("uPriceNote")}</p>
         <p>{tt("uEstimate")}</p>
         <p>{tt("uNoLogin")}</p>

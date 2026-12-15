@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "./db";
 import { CYCLE_DAYS, DAY_MS } from "./cycle";
 import { extractContext } from "./context";
-import { generateDemoData, seededRandom, DEMO_SEED, DEMO_CUT_SEED } from "./simulateData";
+import { generateDemoData, addDemoVoice, seededRandom, DEMO_SEED, DEMO_CUT_SEED, DEMO_VOICE_SEED } from "./simulateData";
 import { buildClinical, isCoherentDecline } from "./clinical";
 
 /**
@@ -16,6 +16,11 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
     await prisma.speechCheck.deleteMany({ where: { cycleId } });
   } catch {
     // الجدول غير موجود بعد: لا شيء لحذفه
+  }
+  try {
+    await prisma.voiceCheck.deleteMany({ where: { cycleId } });
+  } catch {
+    // الجدول غير موجود بعد
   }
   await prisma.transaction.deleteMany({ where: { cycleId } });
   await prisma.entry.deleteMany({ where: { cycleId } });
@@ -42,7 +47,7 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   // بذرة ثابتة: نفس المريض ونفس الأرقام المعتدلة بكل كبسة. فحص الاتساق يبقى كحماية إن تغيّر المولّد
   const rand = seededRandom(DEMO_SEED);
   const cutRand = seededRandom(DEMO_CUT_SEED);
-  const { data } = generateDemoData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing, rand, cutRand }, (d) =>
+  const { data: base } = generateDemoData({ cycleId, startedAt, days: CYCLE_DAYS, withBreathing, rand, cutRand }, (d) =>
     isCoherentDecline(
       buildClinical({
         checkIns: d.checkIns,
@@ -53,6 +58,8 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
       }),
     ),
   );
+  // أرقام الصوت (الوقفات والتردد وسرعة الكلام) من بذرة مستقلة، فلا تتغير بقية الديمو
+  const data = addDemoVoice(base, CYCLE_DAYS, seededRandom(DEMO_VOICE_SEED));
   // سياق المهام (المهمة، الشخص، التوقيت) يُستخرج من النص كما في الإدخال الحقيقي
   // نعطي كل بند رقماً مسبقاً حتى نربط به فحص الكلام (createMany لا يعيد الأرقام)
   const entries = data.entries.map((e) => {
@@ -78,6 +85,21 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
           method: "demo",
           markers: x.markers,
           entryId: x.entryIndex === null ? null : entries[x.entryIndex].id,
+        })),
+      });
+    } catch {
+      // تجاهل
+    }
+  }
+
+  if (data.voiceChecks?.length) {
+    try {
+      await prisma.voiceCheck.createMany({
+        data: data.voiceChecks.map(({ entryIndex, ...v }) => ({
+          ...v,
+          method: "demo",
+          model: null,
+          entryId: entries[entryIndex].id,
         })),
       });
     } catch {

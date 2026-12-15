@@ -9,6 +9,17 @@ export type ClinicalInput = {
   focus: { dayIndex: number; avgReactionMs: number; variabilityMs: number; falseStarts: number }[];
   /** فحوص كلام المريض: صف لكل جملة، وأنواع العلامات التي وُجدت فيها (فارغة = بلا علامة). اختياري */
   speech?: { dayIndex: number; kinds: string[] }[];
+  /** قياس الصوت لكل تسجيل (Gemini يسمع التسجيل): مدة الكلام والكلمات والوقفات والتردد. اختياري */
+  voice?: VoiceInput[];
+};
+
+export type VoiceInput = {
+  dayIndex: number;
+  seconds: number;
+  words: number;
+  pauses: number;
+  longestPauseSec: number;
+  fillers: number;
 };
 
 /** أنواع علامات الذاكرة في الكلام (نفس lib/markers.ts) */
@@ -63,7 +74,9 @@ export const MIN_BASELINE_ACTIVE = 5; // أقل عدد أيام نشطة بأو�
 export const MIN_SAMPLE = 3; // أقل عيّنة لكل مؤشر بكل فترة
 /** أقل عدد جمل مفحوصة بكل فترة حتى نحسب تغيّر علامات الكلام (جملة وحدة تحت هالحد بتحرّك النسبة كتير) */
 export const SPEECH_MIN = 12;
-export const MOVE_THRESHOLD = 10; // تغيّر واضح: أكثر من 10% أو 10 نقاط
+export const MOVE_THRESHOLD = 10;
+/** أقل عدد تسجيلات مقاسة بكل فترة حتى نحسب تغيّر الصوت */
+export const VOICE_MIN = 5; // تغيّر واضح: أكثر من 10% أو 10 نقاط
 
 export type DailyPoint = {
   day: number;
@@ -73,6 +86,8 @@ export type DailyPoint = {
   markers: number;
   /** نسبة جمل اليوم التي فيها علامة (0–100)، و null إن لم تُفحص جمل ذلك اليوم */
   markerShare: number | null;
+  /** سرعة الكلام في تسجيلات اليوم (كلمة/دقيقة)، و null إن لم يُقس تسجيل ذلك اليوم */
+  voiceWpm: number | null;
 };
 
 /** مفاتيح المؤشرات التي تدخل في الحكم المختصر أعلى التقرير */
@@ -85,6 +100,9 @@ export const VERDICT_KEYS = [
   "variability",
   "falseStarts",
   "speech",
+  "voiceRate",
+  "voicePauses",
+  "voiceFillers",
 ] as const;
 export type VerdictKey = (typeof VERDICT_KEYS)[number];
 
@@ -108,6 +126,15 @@ export type ClinicalReport = {
     sentencesBaseline: number;
     /** عدد الجمل التي فيها العلامة بكل فترة، لعرض "2 من 7" جنب النسبة */
     counts: { any: SpeechCount; byKind: Record<SpeechKind, SpeechCount> };
+  };
+  /** الصوت: سرعة الكلام (كلمة/دقيقة)، الوقفات والتردد لكل دقيقة كلام، ومتوسط أطول وقفة (ثانية) */
+  voice: {
+    rate: Compare;
+    pausesPerMin: Compare;
+    fillersPerMin: Compare;
+    longestPause: Compare;
+    clipsRecent: number;
+    clipsBaseline: number;
   };
   movedOver10: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت بأكثر من الحد (بأي اتجاه)
   worse: VerdictKey[]; // مفاتيح المؤشرات التي تغيّرت نحو الأسوأ
@@ -323,6 +350,34 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     );
   }
 
+  // الصوت: مجموع الكلمات والوقفات والتردد على مجموع دقائق الكلام بكل فترة (التسجيل الطويل يوزن أكثر)
+  const voiceAll = (d.voice ?? []).filter((v) => v.seconds > 0);
+  const voiceIn = (w: Win | null) => (w ? voiceAll.filter((v) => inWin(v.dayIndex, w)) : []);
+  const perMin = (w: Win | null, key: "words" | "pauses" | "fillers") => {
+    const xs = voiceIn(w);
+    const sec = xs.reduce((a, v) => a + v.seconds, 0);
+    return sec > 0 ? (xs.reduce((a, v) => a + v[key], 0) / sec) * 60 : null;
+  };
+  const nvR = voiceIn(recentW).length;
+  const nvB = voiceIn(baseW).length;
+  const voiceRate = compare(perMin(recentW, "words"), perMin(baseW, "words"), "pct", nvR, nvB, VOICE_MIN, {
+    worseIf: "down",
+  });
+  const smallUp = { worseIf: "up" as const, absBelow: 1, absStep: 0.5 };
+  const voicePauses = compare(perMin(recentW, "pauses"), perMin(baseW, "pauses"), "pct", nvR, nvB, VOICE_MIN, smallUp);
+  const voiceFillers = compare(perMin(recentW, "fillers"), perMin(baseW, "fillers"), "pct", nvR, nvB, VOICE_MIN, smallUp);
+  // أطول وقفة: متوسطها بالتسجيلات التي فيها وقفة أصلاً (التسجيل القصير غالباً بلا وقفة)
+  const withPause = (w: Win | null) => voiceIn(w).filter((v) => v.pauses > 0);
+  const longestPause = compare(
+    avg(withPause(recentW).map((v) => v.longestPauseSec)),
+    avg(withPause(baseW).map((v) => v.longestPauseSec)),
+    "pct",
+    withPause(recentW).length,
+    withPause(baseW).length,
+    MIN_SAMPLE,
+    { worseIf: "up" },
+  );
+
   const byKey: Record<VerdictKey, Compare> = {
     activeRate: recentRate,
     taskRate: tasks,
@@ -332,6 +387,9 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
     variability: variabilityMs,
     falseStarts,
     speech: speechAny,
+    voiceRate,
+    voicePauses,
+    voiceFillers,
   };
   const movedOver10 = VERDICT_KEYS.filter((k) => byKey[k].moved);
   const worse = VERDICT_KEYS.filter((k) => byKey[k].worse);
@@ -347,6 +405,11 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
       markerShare: (() => {
         const xs = speechAll.filter((x) => x.dayIndex === day);
         return xs.length ? (xs.filter((x) => x.kinds.length > 0).length / xs.length) * 100 : null;
+      })(),
+      voiceWpm: (() => {
+        const xs = voiceAll.filter((v) => v.dayIndex === day);
+        const sec = xs.reduce((a, v) => a + v.seconds, 0);
+        return sec > 0 ? (xs.reduce((a, v) => a + v.words, 0) / sec) * 60 : null;
       })(),
     });
   }
@@ -375,6 +438,14 @@ export function buildClinical(d: ClinicalInput): ClinicalReport {
           SpeechCount
         >,
       },
+    },
+    voice: {
+      rate: voiceRate,
+      pausesPerMin: voicePauses,
+      fillersPerMin: voiceFillers,
+      longestPause,
+      clipsRecent: nvR,
+      clipsBaseline: nvB,
     },
     movedOver10,
     worse,
@@ -407,6 +478,9 @@ export function isCoherentDecline(c: ClinicalReport): boolean {
     c.focus.variabilityMs,
     c.focus.falseStarts,
     c.speech.any,
+    c.voice.rate,
+    c.voice.pausesPerMin,
+    c.voice.fillersPerMin,
   ];
   return !all.some((x) => x.better);
 }

@@ -40,7 +40,7 @@ const en = {
   welcomeP2:
     "Your doctor sees counts, plus a few short quotes that show memory markers. Never amounts.",
   welcomeP3:
-    "AI (Claude, ElevenLabs) handles your text and voice only to organize your day.",
+    "AI (Claude, ElevenLabs, Gemini) handles your text and voice only to organize your day and to measure pauses in your speech. During this test, Gemini runs on a free plan where Google may use recordings to improve its products.",
   transcribing: "Transcribing...",
   transcribeFailed: "Could not transcribe audio, please try again or type your note.",
   listening: "Listening...",
@@ -126,6 +126,30 @@ const en = {
   wholeTitle: "The whole cycle so far (for reference)",
   wholeNote:
     "These are averages over all days, so they can differ from the comparison above. For change over time, read the section above.",
+  mVoiceRate: "speech rate",
+  mVoicePauses: "pauses while speaking",
+  mVoiceFillers: "hesitation sounds",
+  vcTitle: "Voice: pauses, hesitation and speech rate",
+  vcIntro:
+    "Gemini listens to each voice recording itself (not the text) and measures silent pauses of 1 second or more between words, hesitation sounds like \"um\", and words per minute. Figures are per minute of speech, over all recordings in the period.",
+  vcRate: "Speech rate (words per minute)",
+  vcPauses: "Pauses of 1 s or more, per minute",
+  vcFillers: "Hesitation sounds (\"um\", \"uh\"), per minute",
+  vcLongest: "Longest pause in a recording (s)",
+  vcCounts:
+    "Recordings measured: first two weeks {b} · last 7 days {r}. A change is shown only with at least {m} recordings in each period.",
+  vcCountsAll: "Recordings measured so far: {n}",
+  vcSmall: "Too few recordings",
+  vcNone: "No voice recordings measured yet.",
+  vcUnavailable: "Voice measures are not switched on for this server yet.",
+  vcNotes: "How recent recordings sound (Gemini's own words)",
+  vcDemo: "Demo patient: there is no real audio, so these voice figures are fixed sample values.",
+  vcNote:
+    "Estimates by an AI model listening to the audio, not a clinical speech test and not a diagnosis. Short recordings move the figures a lot. Gemini runs on its free plan here, where Google may use the audio to improve its products: fine for testing with your own voice, not for real patients.",
+  chartVoice: "Speech rate per day (words per minute)",
+  uGemini: "Gemini",
+  uKindVoice: "voice measures",
+  uGeminiNote: "Gemini runs on its free plan: its calls are counted here and cost $0.",
   mSpeech: "memory markers in speech",
   spTitle: "Memory markers in the patient's own words",
   spIntro:
@@ -455,7 +479,7 @@ const ar: typeof en = {
   welcomeP2:
     "يرى طبيبك الأعداد، ومعها اقتباسات قصيرة تُظهر علامات الذاكرة. لا يرى مبالغك.",
   welcomeP3:
-    "يعالج Claude وElevenLabs نصوصك وصوتك فقط لتنظيم يومك.",
+    "يعالج Claude وElevenLabs وGemini نصوصك وصوتك فقط لتنظيم يومك ولقياس الوقفات بكلامك. خلال هذه التجربة يعمل Gemini بخطة مجانية تسمح لـ Google باستخدام التسجيلات لتحسين منتجاتها.",
   transcribing: "جارٍ تحويل الصوت...",
   transcribeFailed: "تعذّر تحويل الصوت، حاول مرة أخرى أو اكتب النص يدوياً",
   listening: "جارٍ الاستماع...",
@@ -539,6 +563,29 @@ const ar: typeof en = {
   taskRateRecent: "إنجاز المهام، آخر 7 أيام",
   wholeTitle: "الدورة كاملة حتى الآن (للاطلاع)",
   wholeNote: "هذه معدّلات كل الأيام، لذلك قد تختلف عن المقارنة فوق. للتغيّر مع الوقت اعتمد القسم الأعلى.",
+  mVoiceRate: "سرعة الكلام",
+  mVoicePauses: "الوقفات أثناء الكلام",
+  mVoiceFillers: "أصوات التردد",
+  vcTitle: "الصوت: الوقفات والتردد وسرعة الكلام",
+  vcIntro:
+    "يسمع Gemini كل تسجيل صوتي نفسه (لا النص) ويقيس الوقفات الصامتة ثانية أو أكثر بين الكلمات، وأصوات التردد مثل «إمم»، وعدد الكلمات بالدقيقة. الأرقام لكل دقيقة كلام، على كل تسجيلات الفترة.",
+  vcRate: "سرعة الكلام (كلمة بالدقيقة)",
+  vcPauses: "وقفات ثانية أو أكثر، بالدقيقة",
+  vcFillers: "أصوات التردد («إمم»، «آآ»)، بالدقيقة",
+  vcLongest: "أطول وقفة بالتسجيل (ثانية)",
+  vcCounts: "التسجيلات المقاسة: أول أسبوعين {b} · آخر 7 أيام {r}. يظهر التغيّر فقط إذا كان في كل فترة {m} تسجيلات على الأقل.",
+  vcCountsAll: "التسجيلات المقاسة حتى الآن: {n}",
+  vcSmall: "تسجيلات قليلة",
+  vcNone: "لا توجد تسجيلات صوتية مقاسة بعد.",
+  vcUnavailable: "قياس الصوت غير مفعّل على هذا الخادم بعد.",
+  vcNotes: "كيف يبدو صوت التسجيلات الأخيرة (بكلام Gemini نفسه)",
+  vcDemo: "مريض الديمو: لا يوجد صوت حقيقي، فأرقام الصوت هذه قيم نموذجية ثابتة.",
+  vcNote:
+    "تقديرات من نموذج ذكاء اصطناعي يسمع الصوت، وليست اختبار نطق سريرياً ولا تشخيصاً. التسجيلات القصيرة تحرّك الأرقام كثيراً. Gemini يعمل هنا بالخطة المجانية التي تسمح لـ Google باستخدام الصوت لتحسين منتجاتها: مناسب للتجربة بصوتك، لا لمرضى حقيقيين.",
+  chartVoice: "سرعة الكلام يومياً (كلمة بالدقيقة)",
+  uGemini: "Gemini",
+  uKindVoice: "قياس الصوت",
+  uGeminiNote: "Gemini يعمل بالخطة المجانية: طلباته معدودة هنا وتكلفتها 0 دولار.",
   mSpeech: "علامات الذاكرة بالكلام",
   spTitle: "علامات الذاكرة بكلام المريض نفسه",
   spIntro:

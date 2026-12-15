@@ -32,6 +32,7 @@ model Cycle {
   focusChecks    FocusCheck[]
   planActivities PlanActivity[]
   speechChecks   SpeechCheck[]
+  voiceChecks    VoiceCheck[]
 }
 
 // إنجاز تمرين من خطة المتابعة (مثل تمرين التنفس 20 ثانية): يوم وأيقونة الوحدة فقط
@@ -92,6 +93,7 @@ model Entry {
   audio        AudioClip?
   transactions Transaction[]
   speechChecks SpeechCheck[]
+  voiceChecks  VoiceCheck[]
 }
 
 // فحص علامات الذاكرة في جملة واحدة قالها أو كتبها المريض (تكرار، بحث عن كلمة، لخبطة تاريخ، جملة مقطوعة).
@@ -107,6 +109,30 @@ model SpeechCheck {
   method    String   // claude | rules
   markers   Json     @default("[]")
   createdAt DateTime @default(now())
+
+  @@index([cycleId, dayIndex])
+}
+
+// قياس صوت تسجيل واحد (Gemini يسمع التسجيل نفسه): أرقام فقط بلا نص ولا تشخيص.
+// pauses = وقفات صامتة ثانية أو أكثر وسط الكلام، fillers = "إمم/آآ"، restarts = يبدأ الكلمة أو الجملة من جديد
+model VoiceCheck {
+  id              String   @id @default(cuid())
+  cycleId         String
+  cycle           Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  entryId         String?
+  entry           Entry?   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  dayIndex        Int
+  method          String   // gemini | demo
+  model           String?
+  seconds         Float    // مدة الكلام بالثواني
+  words           Int
+  pauses          Int
+  pauseSec        Float
+  longestPauseSec Float
+  fillers         Int
+  restarts        Int
+  note            String?
+  createdAt       DateTime @default(now())
 
   @@index([cycleId, dayIndex])
 }

@@ -92,6 +92,9 @@ test("loaded demo always tells one story: nothing improves, reaction gets worse"
         variability: c.focus.variabilityMs,
         falseStarts: c.focus.falseStarts,
         speech: c.speech.any,
+        voiceRate: c.voice.rate,
+        voicePauses: c.voice.pausesPerMin,
+        voiceFillers: c.voice.fillersPerMin,
       }[k];
       assert.equal(cmp.better, false, `run ${i}: ${k} improved`);
     }

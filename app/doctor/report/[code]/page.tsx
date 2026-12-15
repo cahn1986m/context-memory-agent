@@ -10,6 +10,7 @@ import {
   VERDICT_KEYS,
   SPEECH_KINDS,
   SPEECH_MIN,
+  VOICE_MIN,
   type Compare,
   type SpeechKind,
 } from "@/lib/clinical";
@@ -40,6 +41,9 @@ const MOVED_KEY: Record<string, Key> = {
   falseStarts: "mFalse",
   voiceShare: "mVoice",
   speech: "mSpeech",
+  voiceRate: "mVoiceRate",
+  voicePauses: "mVoicePauses",
+  voiceFillers: "mVoiceFillers",
 };
 
 const SPEECH_LABEL: Record<SpeechKind, Key> = {
@@ -60,6 +64,39 @@ async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
       select: { dayIndex: true, method: true, markers: true },
     });
     return rows.map((r) => ({ dayIndex: r.dayIndex, method: r.method, markers: parseStored(r.markers) }));
+  } catch {
+    return null;
+  }
+}
+
+type VoiceRow = {
+  dayIndex: number;
+  method: string;
+  seconds: number;
+  words: number;
+  pauses: number;
+  longestPauseSec: number;
+  fillers: number;
+  note: string | null;
+};
+
+/** قياسات الصوت للدورة. null إذا لم يكن الجدول موجوداً بعد على الخادم */
+async function loadVoice(cycleId: string): Promise<VoiceRow[] | null> {
+  try {
+    return await prisma.voiceCheck.findMany({
+      where: { cycleId },
+      orderBy: { createdAt: "asc" },
+      select: {
+        dayIndex: true,
+        method: true,
+        seconds: true,
+        words: true,
+        pauses: true,
+        longestPauseSec: true,
+        fillers: true,
+        note: true,
+      },
+    });
   } catch {
     return null;
   }
@@ -243,14 +280,24 @@ export default async function ReportPage({
   if (!cycle) notFound();
 
   const r: Report = buildReport(cycle);
-  const speechRows = await loadSpeech(cycle.id);
+  const [speechRows, voiceRows] = await Promise.all([loadSpeech(cycle.id), loadVoice(cycle.id)]);
   const c = buildClinical({
     checkIns: cycle.checkIns,
     entries: cycle.entries,
     transactions: cycle.transactions,
     focus: cycle.focusChecks,
     speech: (speechRows ?? []).map((x) => ({ dayIndex: x.dayIndex, kinds: x.markers.map((m) => m.kind) })),
+    voice: voiceRows ?? [],
   });
+  // ملاحظات Gemini عن آخر التسجيلات (وصف للصوت، بلا محتوى الكلام): الأحدث أولاً، بلا تكرار
+  const voiceNotes: { day: number; note: string }[] = [];
+  for (const v of [...(voiceRows ?? [])].reverse()) {
+    if (!v.note || voiceNotes.some((x) => x.note === v.note) || voiceNotes.length >= 3) continue;
+    if (c.hasBaseline && (v.dayIndex < c.recentWin[0] || v.dayIndex > c.recentWin[1])) continue;
+    voiceNotes.push({ day: v.dayIndex, note: v.note });
+  }
+  const voiceDemo = (voiceRows ?? []).some((v) => v.method === "demo");
+  const vcFew = "vcSmall" as Key;
   // أمثلة العلامات: من آخر 7 أيام إن كان المرجع جاهزاً، وإلا من كل الدورة. مثالان لكل نوع، الأحدث أولاً
   const exampleWin = c.hasBaseline ? c.recentWin : ([1, c.today] as [number, number]);
   const examples = {} as Record<SpeechKind, { day: number; quote: string; earlier?: { day: number; quote: string } }[]>;
@@ -304,7 +351,16 @@ export default async function ReportPage({
     { label: tt("c7Var"), c: c.focus.variabilityMs, fmt: f0, flag: true },
     { label: tt("c7False"), c: c.focus.falseStarts, fmt: f2, flag: true },
     { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true, n: spN(c.speech.counts.any), fewKey: "spSmall" as Key },
+    { label: tt("vcRate"), c: c.voice.rate, fmt: f0, flag: true, fewKey: vcFew },
+    { label: tt("vcPauses"), c: c.voice.pausesPerMin, fmt: f1, flag: true, fewKey: vcFew },
+    { label: tt("vcFillers"), c: c.voice.fillersPerMin, fmt: f1, flag: true, fewKey: vcFew },
     { label: tt("c5Voice"), c: c.notes.voiceShare, fmt: pctOf },
+  ];
+  const voiceTableRows = [
+    { label: tt("vcRate"), c: c.voice.rate, fmt: f0, flag: true, fewKey: vcFew },
+    { label: tt("vcPauses"), c: c.voice.pausesPerMin, fmt: f1, flag: true, fewKey: vcFew },
+    { label: tt("vcFillers"), c: c.voice.fillersPerMin, fmt: f1, flag: true, fewKey: vcFew },
+    { label: tt("vcLongest"), c: c.voice.longestPause, fmt: f1, flag: true, fewKey: vcFew },
   ];
   const speechTableRows = [
     { label: tt("spAny"), c: c.speech.any, fmt: pctOf, flag: true, n: spN(c.speech.counts.any), fewKey: "spSmall" as Key },
@@ -482,6 +538,43 @@ export default async function ReportPage({
           </>
         )}
         <p className="text-xs text-stone-500">{tt("spNote")}</p>
+      </section>
+
+      <section className="card space-y-4 print:break-inside-avoid">
+        <div className="space-y-1">
+          <h2 className="font-medium text-sage-700">{tt("vcTitle")}</h2>
+          <p className="text-xs text-stone-500">{tt("vcIntro")}</p>
+        </div>
+        {voiceRows === null ? (
+          <p className="text-sm text-stone-500">{tt("vcUnavailable")}</p>
+        ) : voiceRows.length === 0 ? (
+          <p className="text-sm text-stone-500">{tt("vcNone")}</p>
+        ) : (
+          <>
+            {voiceDemo && <p className="text-xs text-amber-800">{tt("vcDemo")}</p>}
+            <CmpTable tt={tt} showBase={c.hasBaseline} rows={voiceTableRows} />
+            <p className="text-xs text-stone-500">
+              {c.hasBaseline
+                ? tt("vcCounts", { b: c.voice.clipsBaseline, r: c.voice.clipsRecent, m: VOICE_MIN })
+                : tt("vcCountsAll", { n: voiceRows.length })}
+            </p>
+            {voiceNotes.length > 0 && (
+              <div className="space-y-1">
+                <h3 className="text-sm font-medium text-ink">{tt("vcNotes")}</h3>
+                <ul className="space-y-1 text-sm">
+                  {voiceNotes.map((x, i) => (
+                    <li key={i}>
+                      <bdi className="text-ink">{x.note}</bdi>{" "}
+                      <span className="text-xs text-stone-400">({tt("spDay", { n: x.day })})</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <TrendChart {...chartCommon} title={tt("chartVoice")} mode="dot" values={c.daily.map((p) => p.voiceWpm)} />
+          </>
+        )}
+        <p className="text-xs text-stone-500">{tt("vcNote")}</p>
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">

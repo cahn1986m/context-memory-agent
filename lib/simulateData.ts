@@ -112,6 +112,22 @@ export type SimData = {
   planActivities: { cycleId: string; dayIndex: number; module: string }[];
   /** فحص كلام لكل جملة (بند)، و entryIndex = رقم الملاحظة/المهمة في entries إن وُجدت */
   speechChecks: { cycleId: string; dayIndex: number; source: string; markers: SimMarker[]; entryIndex: number | null }[];
+  /** قياس الصوت لكل جملة مسجّلة بالصوت (يُضاف بـ addDemoVoice)، و entryIndex = رقمها في entries */
+  voiceChecks?: SimVoice[];
+};
+
+export type SimVoice = {
+  cycleId: string;
+  dayIndex: number;
+  entryIndex: number;
+  seconds: number;
+  words: number;
+  pauses: number;
+  pauseSec: number;
+  longestPauseSec: number;
+  fillers: number;
+  restarts: number;
+  note: string;
 };
 
 /** احتمال أن تحمل الجملة علامة ذاكرة: نادر في أول أسبوعين، ويرتفع مع التغيّر التدريجي */
@@ -313,4 +329,51 @@ export function generateDemoData(
     if (accept(data)) return { data, tries: i };
   }
   return { data, tries };
+}
+
+/** بذرة أرقام الصوت بالديمو الثابت: مستقلة، فلا تتغير بقية الديمو */
+export const DEMO_VOICE_SEED = 7;
+
+const VOICE_NOTES_STEADY = ["Steady pace, clear speech", "Even pace with few hesitations", "Fluent, short natural pauses"];
+const VOICE_NOTES_SLOW = [
+  "Slower pace with several silent pauses",
+  "Hesitant start, long pause mid-sentence",
+  "Slow, with filler sounds while searching for words",
+];
+
+/**
+ * أرقام صوت ثابتة ومعقولة لكل جملة مسجّلة بالصوت بالديمو (لا يوجد صوت حقيقي بالديمو).
+ * أول أسبوعين: نحو 140 كلمة/دقيقة ووقفات قليلة. آخر أسبوع: أبطأ تدريجياً، ووقفات وتردد أكثر.
+ */
+export function addDemoVoice(data: SimData, days: number, rand: () => number): SimData {
+  const out: SimVoice[] = [];
+  data.entries.forEach((e, i) => {
+    if (e.source !== "voice") return;
+    const drift = demoDrift(e.dayIndex, days);
+    const words = (e.text.match(/[\p{L}\p{N}']+/gu) ?? []).length;
+    const wpm = 140 * (1 - 0.16 * drift) + (rand() - 0.5) * 20;
+    const speak = (words / wpm) * 60;
+    const pauseRate = 3 + 3.5 * drift + (rand() - 0.5) * 1.2; // وقفات لكل دقيقة
+    const nPauses = Math.max(0, Math.floor((pauseRate * speak) / 60 + rand()));
+    const lens = Array.from({ length: nPauses }, () => 1 + rand() * 0.6 + drift * rand() * 1.2);
+    const pauseSec = lens.reduce((a, b) => a + b, 0);
+    const fillerRate = 2.5 + 3 * drift + (rand() - 0.5);
+    const fillers = Math.max(0, Math.floor((fillerRate * speak) / 60 + rand()));
+    const restarts = rand() < 0.04 + 0.18 * drift ? 1 : 0;
+    const notes = drift > 0.4 ? VOICE_NOTES_SLOW : VOICE_NOTES_STEADY;
+    out.push({
+      cycleId: e.cycleId,
+      dayIndex: e.dayIndex,
+      entryIndex: i,
+      seconds: Math.round((speak + pauseSec) * 10) / 10,
+      words,
+      pauses: nPauses,
+      pauseSec: Math.round(pauseSec * 10) / 10,
+      longestPauseSec: Math.round((lens.length ? Math.max(...lens) : 0) * 10) / 10,
+      fillers,
+      restarts,
+      note: notes[Math.floor(rand() * notes.length)],
+    });
+  });
+  return { ...data, voiceChecks: out };
 }

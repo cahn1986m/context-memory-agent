@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
 import { cycleFromRequest } from "@/lib/session";
 import { dayIndexOf } from "@/lib/cycle";
@@ -9,8 +9,10 @@ import { understandWithClaude, AI_MODEL, type AiResult } from "@/lib/ai";
 import { claudeCost } from "@/lib/pricing";
 import { recordUsage } from "@/lib/usage";
 import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
+import { measureVoice } from "@/lib/voice";
 
-export const maxDuration = 30;
+// 60 ثانية: قياس الصوت بـ Gemini يجري بعد الرد على المريض، فلا يزيد انتظاره
+export const maxDuration = 60;
 
 // إدخال واحد ذكي: يقبل جملة (نص أو صوت) ويصنّفها إلى حركات مالية و/أو مهام و/أو ملاحظات.
 // إن وُجد ANTHROPIC_API_KEY تُستخدم Claude، وإلا (أو عند أي فشل) يعمل المصنّف المحلي.
@@ -201,10 +203,36 @@ export async function POST(req: NextRequest) {
 
   if (audio && entryIds[0]) {
     const mime = (audio.type || "audio/webm").split(";")[0];
+    const bytes = Buffer.from(await audio.arrayBuffer());
     await prisma.$transaction([
-      prisma.audioClip.create({ data: { entryId: entryIds[0], mime, data: Buffer.from(await audio.arrayBuffer()) } }),
+      prisma.audioClip.create({ data: { entryId: entryIds[0], mime, data: bytes } }),
       prisma.entry.update({ where: { id: entryIds[0] }, data: { audioMime: mime } }),
     ]);
+    // قياس الوقفات والتردد وسرعة الكلام: Gemini يسمع التسجيل نفسه بعد الرد على المريض.
+    // الكلمات تُعدّ من النص الخام كما قاله. أي فشل (حد الخطة المجانية مثلاً) لا يمس الملاحظة
+    const entryId = entryIds[0];
+    after(async () => {
+      try {
+        const v = await measureVoice(bytes, mime, markerText);
+        if (v.usage && v.model) {
+          await recordUsage({
+            provider: "google",
+            model: v.model,
+            kind: "voice",
+            inputTokens: v.usage.inputTokens,
+            outputTokens: v.usage.outputTokens,
+            costUsd: 0, // الخطة المجانية
+          });
+        }
+        if (v.measure) {
+          await prisma.voiceCheck.create({
+            data: { cycleId: cycle.id, entryId, dayIndex: day, method: "gemini", model: v.model, ...v.measure },
+          });
+        }
+      } catch {
+        console.warn("[voice] save failed");
+      }
+    });
   }
 
   // صف فحص لكل جملة (حتى بلا علامات) ليكون عدد الجمل المفحوصة هو المقام. فشل الحفظ لا يعطّل المريض
