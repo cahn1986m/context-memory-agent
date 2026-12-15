@@ -72,6 +72,9 @@ const TRAILING_NOTES: MarkerText[] = [
   { text: "Wanted to tell Sara about the... never mind", quote: "never mind" },
   { text: "Went to the bank and then the... I forgot what I was saying", quote: "I forgot what I was saying" },
   { text: "My brother said that the... where was I", quote: "where was I" },
+  { text: "Tomorrow I need to call the... what was I saying", quote: "what was I saying" },
+  { text: "At the meeting the manager asked about the...", quote: "asked about the..." },
+  { text: "I was going to buy the... forget it", quote: "forget it" },
 ];
 const MONEY = [
   { kind: "expense", amount: 5, category: "food", note: "coffee with colleagues" },
@@ -115,6 +118,11 @@ export function demoMarkerChance(drift: number): number {
   return 0.03 + drift * 0.32;
 }
 
+/** احتمال أن يقطع المريض جملة من مفكرته بنصها */
+export function demoCutChance(drift: number): number {
+  return 0.01 + drift * 0.14;
+}
+
 /** عدد جمل المفكرة الصوتية في اليوم النشط: 3–5 في البداية، وتقل قليلاً مع التغيّر */
 export function demoDiaryCount(drift: number, r: number): number {
   return clamp(Math.round(4 - drift * 1.2 + (r - 0.5) * 2), 2, 5);
@@ -126,9 +134,12 @@ export function generateCycleData(opts: {
   days: number;
   withBreathing: boolean;
   rand?: () => number;
+  /** أرقام منفصلة لجمل "يقطع الجملة بنصها"، حتى لا تتغير بقية الديمو الثابت */
+  cutRand?: () => number;
 }): SimData {
   const { cycleId, startedAt, days, withBreathing } = opts;
   const rand = opts.rand ?? Math.random;
+  const cutRand = opts.cutRand ?? rand;
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
   const out: SimData = { checkIns: [], entries: [], transactions: [], focusChecks: [], planActivities: [], speechChecks: [] };
   // الملاحظات السابقة للمريض (لتكرار القصة نفسها لاحقاً)
@@ -250,7 +261,14 @@ export function generateCycleData(opts: {
         const recent = new Set(pastNotes.filter((n) => n.day >= day - 4).map((n) => n.text));
         const fresh = STORY_TEXTS.filter((x) => !recent.has(x));
         text = rand() < 0.45 && fresh.length ? pick(fresh) : pick(DIARY_TEXTS);
-        pastNotes.push({ day, text });
+        // أحياناً يبدأ جملة ولا يكملها: نادر بالبداية، ويزيد مع التغيّر
+        if (cutRand() < demoCutChance(drift)) {
+          const t = TRAILING_NOTES[Math.floor(cutRand() * TRAILING_NOTES.length)];
+          text = t.text;
+          markers.push({ kind: "trailing", quote: t.quote });
+        } else {
+          pastNotes.push({ day, text });
+        }
       }
       out.entries.push({ cycleId, dayIndex: day, text, source: "voice", kind: "note", done: false, createdAt });
       out.speechChecks.push({ cycleId, dayIndex: day, source: "voice", markers, entryIndex: out.entries.length - 1 });
@@ -268,6 +286,8 @@ export function generateCycleData(opts: {
  * البذرة مختارة لتغيّر معتدل وواضح (انظر الاختبار "fixed demo" في tests/demo.test.ts).
  */
 export const DEMO_SEED = 1000;
+/** بذرة جمل "يقطع الجملة بنصها" بالديمو الثابت */
+export const DEMO_CUT_SEED = 32;
 
 /** مولّد أرقام عشوائية ببذرة ثابتة (mulberry32) لنتائج قابلة للتكرار */
 export function seededRandom(seed: number): () => number {

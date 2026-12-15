@@ -1,7 +1,8 @@
 // اختبار بيانات الديمو: لازم يظهر التغيّر عن أول أسبوعين بشكل واضح وثابت، حتى يراه المحكّمون.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateCycleData, generateDemoData, demoDrift, seededRandom, DEMO_SEED } from "../lib/simulateData.ts";
+import { generateCycleData, generateDemoData, demoDrift, seededRandom, DEMO_SEED, DEMO_CUT_SEED } from "../lib/simulateData.ts";
+import { detectMarkersByRules } from "../lib/markers.ts";
 import { buildClinical, isCoherentDecline, VERDICT_KEYS, SPEECH_MIN, type ClinicalInput } from "../lib/clinical.ts";
 import type { SimData } from "../lib/simulateData.ts";
 
@@ -135,7 +136,10 @@ test("demo speech markers: rare in the first two weeks, clearly more in the last
 test("fixed demo: every press shows the same moderate patient", () => {
   const make = (withBreathing: boolean, start: number) =>
     generateDemoData(
-      { cycleId: "demo", startedAt: new Date(start), days: 30, withBreathing, rand: seededRandom(DEMO_SEED) },
+      {
+        cycleId: "demo", startedAt: new Date(start), days: 30, withBreathing,
+        rand: seededRandom(DEMO_SEED), cutRand: seededRandom(DEMO_CUT_SEED),
+      },
       (x) => isCoherentDecline(buildClinical(toInput(x))),
     );
   const a = make(true, Date.UTC(2026, 10, 16, 4));
@@ -147,8 +151,20 @@ test("fixed demo: every press shows the same moderate patient", () => {
   assert.ok(isCoherentDecline(c));
   const sp = c.speech.any;
   // تغيّر معتدل وواضح، مش مبالغ
-  assert.ok(sp.baseline! <= 5 && sp.recent! >= 12 && sp.recent! <= 25, `markers ${sp.baseline} -> ${sp.recent}`);
+  assert.ok(sp.baseline! <= 5 && sp.recent! >= 12 && sp.recent! <= 30, `markers ${sp.baseline} -> ${sp.recent}`);
   assert.ok(c.speech.counts.byKind.repeat.recent >= 2);
+  // كل العلامات الأربع تظهر بآخر أسبوع، و"يقطع الجملة بنصها" نادرة بالبداية
+  for (const k of ["repeat", "wordFinding", "timeConfusion", "trailing"] as const) {
+    assert.ok(c.speech.counts.byKind[k].recent >= 1, `${k} missing in the last week`);
+  }
+  assert.ok(c.speech.counts.byKind.trailing.recent >= 2, "cut-off sentences in the last week");
+  assert.ok(c.speech.counts.byKind.trailing.baseline <= 1, "cut-off sentences rare at the start");
+  // جمل الديمو المقطوعة تلتقطها القواعد الاحتياطية أيضاً، مش بس العلامة المحفوظة
+  for (const s of a.data.speechChecks) {
+    if (!s.markers.some((m) => m.kind === "trailing")) continue;
+    const text = a.data.entries[s.entryIndex!].text;
+    assert.ok(detectMarkersByRules(text, []).some((m) => m.kind === "trailing"), `rules miss: ${text}`);
+  }
   assert.ok(c.speech.sentencesRecent >= 20);
   assert.ok(c.tasks.rate.recent! >= 25 && c.tasks.rate.recent! <= 55, `tasks ${c.tasks.rate.recent}`);
   assert.ok(c.consistency.recentRate.recent! >= 57, `active ${c.consistency.recentRate.recent}`);
