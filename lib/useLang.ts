@@ -13,12 +13,21 @@ export function useLang(): [Lang, (l: Lang) => void] {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const lang = parseLang(params.get("lang"));
+  const raw = params.get("lang");
+  const lang = parseLang(raw);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);
+
+  // يتذكر الهاتف آخر لغة: التطبيق المثبّت يُفتح بلا ?lang فيرجع للغة المستخدم
+  useEffect(() => {
+    try {
+      if (raw) localStorage.setItem("cm_lang", lang);
+      else if (localStorage.getItem("cm_lang") === "ar") router.replace(`${pathname}?lang=ar`, { scroll: false });
+    } catch {}
+  }, [raw, lang, pathname, router]);
 
   const setLang = (l: Lang) => router.replace(`${pathname}?lang=${l}`, { scroll: false });
   return [lang, setLang];

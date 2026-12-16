@@ -5,10 +5,14 @@ import { t, type Lang } from "@/lib/i18n";
 
 type Props = {
   lang: Lang;
-  /** التسجيل الصوتي الفعلي عند الإيقاف، يُرسل إلى /api/transcribe (Groq Whisper) */
+  /** التسجيل الصوتي الفعلي عند الإيقاف، يُرسل إلى /api/transcribe (ElevenLabs) */
   onAudio?: (blob: Blob, mime: string) => void;
   /** يُستدعى عند بدء التسجيل */
   onStart?: () => void;
+  /** زر دائري كبير في وسط الشاشة (شاشة المستخدم على الهاتف) */
+  big?: boolean;
+  /** أثناء التفريغ: الزر الكبير يعرض أنه يعمل ولا يُضغط */
+  busy?: boolean;
 };
 
 function canRecordAudio(): boolean {
@@ -17,9 +21,9 @@ function canRecordAudio(): boolean {
 
 /**
  * زر التسجيل: يلتقط الصوت الفعلي فقط (MediaRecorder).
- * التفريغ يتم حصرياً عبر Groq Whisper من جهة الخادم، ولا يُستخدم أي تعرف صوتي في المتصفح.
+ * التفريغ يتم حصرياً عبر ElevenLabs من جهة الخادم، ولا يُستخدم أي تعرف صوتي في المتصفح.
  */
-export function VoiceButton({ lang, onAudio, onStart }: Props) {
+export function VoiceButton({ lang, onAudio, onStart, big, busy }: Props) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +76,34 @@ export function VoiceButton({ lang, onAudio, onStart }: Props) {
 
   if (!supported) {
     return <p className="text-xs text-stone-500">{t(lang, "voiceUnsupported")}</p>;
+  }
+
+  if (big) {
+    return (
+      <div className="flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={listening ? stop : start}
+          disabled={busy && !listening}
+          aria-label={listening ? t(lang, "stopRecording") : t(lang, "voiceNote")}
+          className={`flex h-36 w-36 select-none items-center justify-center rounded-full shadow-lg transition active:scale-95 disabled:opacity-60 ${
+            listening ? "animate-pulse bg-rose-500" : "bg-sage-600"
+          }`}
+        >
+          {listening ? (
+            <span className="block h-12 w-12 rounded-xl bg-white" />
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-16 w-16 fill-white" aria-hidden="true">
+              <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" />
+            </svg>
+          )}
+        </button>
+        <p className={`text-base font-medium ${listening ? "text-rose-700" : "text-sage-700"}`}>
+          {listening ? t(lang, "tapToStop") : t(lang, "tapToRecord")}
+        </p>
+        {error && <p className="text-center text-sm text-amber-700">{error}</p>}
+      </div>
+    );
   }
 
   return (

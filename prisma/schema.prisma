@@ -15,6 +15,8 @@ model Cycle {
   status       String    @default("active") // active | closed
   isDemo       Boolean   @default(false)   // دورات الديمو فقط تُحذف عند إعادة الضبط
   pilotLabel   String?   // تجربة الأسبوع مع أشخاص أصحاء (اسم قصير مثل "Shadi"): بياناتهم تُحسب لحالها
+  nudgesOn     Boolean   @default(true) // إشعار "سجّل ملاحظتك" 3 مرات باليوم (إن سمح المستخدم بالإشعارات)
+  lastNudgeAt  DateTime?
   startedAt    DateTime  @default(now())
   endsAt       DateTime
   closedAt     DateTime?
@@ -39,6 +41,21 @@ model Cycle {
   planActivities PlanActivity[]
   speechChecks   SpeechCheck[]
   voiceChecks    VoiceCheck[]
+  pushSubs       PushSub[]
+}
+
+// اشتراك إشعارات الهاتف (Web Push) لجهاز واحد للمستخدم. لا نص فيه، مفاتيح التشفير فقط
+model PushSub {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  lang      String   @default("en") // لغة نص الإشعار
+  createdAt DateTime @default(now())
+
+  @@index([cycleId])
 }
 
 // إنجاز تمرين من خطة المتابعة (مثل تمرين التنفس 20 ثانية): يوم وأيقونة الوحدة فقط
@@ -94,6 +111,8 @@ model Entry {
   person    String?
   timing    String?
   audioMime String?  // موجود فقط إذا كان للملاحظة تسجيل صوتي
+  remindAt   DateTime? // للمهام: وقت التذكير إن ذُكر وقت ("ذكّرني الساعة 9")، إشعار على الهاتف
+  remindedAt DateTime? // متى أُرسل إشعار التذكير
   createdAt DateTime @default(now())
 
   audio        AudioClip?

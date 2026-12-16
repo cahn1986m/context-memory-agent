@@ -4,6 +4,7 @@ import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, u
 import { useRouter } from "next/navigation";
 import { VoiceButton } from "@/components/VoiceButton";
 import { LangToggle } from "@/components/LangToggle";
+import { InstallButton, PushCard } from "@/components/AppSetup";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key, type Lang } from "@/lib/i18n";
 import { hasVoiceFor, speakText, stopSpeaking } from "@/lib/speech";
@@ -136,11 +137,10 @@ function PatientInner() {
       ["ask", tt("tabAsk")],
     ];
     body = (
-      <main className="space-y-6">
+      <main className="space-y-5">
         <header className="flex items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-medium text-sage-600">{tt("appName")}</p>
-            <h1 className="text-xl font-semibold text-sage-700">{tt("myFollowUp")}</h1>
+            <h1 className="text-xl font-semibold text-sage-700">{tt("appName")}</h1>
             <p className="text-sm text-stone-500">
               {closed
                 ? tt("cycleEnded")
@@ -149,7 +149,7 @@ function PatientInner() {
           </div>
           <div className="flex items-center gap-2">
             <LangToggle lang={lang} />
-            <button onClick={logout} className="btn-ghost">{tt("signOut")}</button>
+            <button onClick={logout} className="btn-ghost px-3 text-xs">{tt("signOut")}</button>
           </div>
         </header>
 
@@ -158,7 +158,7 @@ function PatientInner() {
             <button
               key={key}
               onClick={() => setTab(key)}
-              className={`flex-1 rounded-xl px-3 py-2 text-sm transition ${
+              className={`flex-1 rounded-xl px-3 py-3 text-base transition ${
                 tab === key ? "bg-white text-sage-700 shadow-sm" : "text-stone-600 hover:text-ink"
               }`}
             >
@@ -166,6 +166,8 @@ function PatientInner() {
             </button>
           ))}
         </nav>
+
+        {!closed && tab === "today" && <InstallButton lang={lang} />}
 
         {closed ? (
           <section className="card text-center text-stone-600">{tt("cycleEndedMsg")}</section>
@@ -447,7 +449,7 @@ type HomeSection = "today" | "money" | "tasks";
 
 /** الإدخال في الأعلى دائماً، والباقي مقسّم إلى أقسام لتقليل الطول العمودي */
 function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
-  const { tt } = useT();
+  const { lang, tt } = useT();
   const [section, setSection] = useState<HomeSection>("today");
   const sections: [HomeSection, string][] = [
     ["today", tt("secToday")],
@@ -458,6 +460,7 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   return (
     <div className="space-y-6">
       <SmartInput onSaved={onSaved} />
+      <PushCard lang={lang} />
 
       <nav className="flex gap-2 rounded-2xl bg-stone-100 p-1">
         {sections.map(([key, label]) => (
@@ -748,27 +751,23 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const canSend = !busy && !transcribing && (text.trim().length >= 2 || !!audio);
 
   return (
-    <section className="card space-y-4">
-      <div>
-        <h2 className="font-medium">{tt("addTitle")}</h2>
-        <p className="text-sm text-stone-500">{tt("addHelp")}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <VoiceButton
-          lang={lang}
-          onStart={() => {
-            // منضيف للتسجيل بس النص اللي كتبه المريض بإيده.
-            // نص تسجيل سابق (محفوظ أو عم ينحفظ) ما بينلزق بالتسجيل الجديد
-            baseRef.current = sourceRef.current === "text" ? textRef.current : "";
-          }}
-          onAudio={(blob, mime) => handleRecording(blob, mime)}
-        />
-      </div>
-      {audio && <p className="text-sm text-sage-700">{tt("audioAttached")}</p>}
-      {transcribing && <p className="animate-pulse text-sm text-sage-700">{tt("transcribing")}</p>}
+    <section className="card space-y-5 py-8">
+      <VoiceButton
+        lang={lang}
+        big
+        busy={busy || transcribing}
+        onStart={() => {
+          // منضيف للتسجيل بس النص اللي كتبه المستخدم بإيده.
+          // نص تسجيل سابق (محفوظ أو عم ينحفظ) ما بينلزق بالتسجيل الجديد
+          baseRef.current = sourceRef.current === "text" ? textRef.current : "";
+        }}
+        onAudio={(blob, mime) => handleRecording(blob, mime)}
+      />
+      <p className="text-center text-sm text-stone-500">{tt("addHelp")}</p>
+      {transcribing && <p className="animate-pulse text-center text-base text-sage-700">{tt("transcribing")}</p>}
       <div className="flex gap-2">
         <input
-          className="input"
+          className="input py-3"
           placeholder={tt("typeSentence")}
           value={text}
           onChange={(e) => {
@@ -779,7 +778,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
             if (e.key === "Enter" && canSend) submit();
           }}
         />
-        <button className="btn-primary shrink-0" onClick={submit} disabled={!canSend}>
+        <button className="btn-primary shrink-0 px-5" onClick={submit} disabled={!canSend}>
           {busy ? tt("adding") : tt("add")}
         </button>
       </div>

@@ -1,10 +1,10 @@
 # Daily Follow-up (متابعة يومية)
 
-A bilingual (English / Arabic) 30-day daily follow-up demo. A doctor creates a referral code; the patient logs expenses, income, tasks and notes (typed or spoken), plus sleep and work pressure. The doctor gets an aggregated activity report (print / save as PDF).
+A bilingual (English / Arabic) 30-day daily follow-up demo. A doctor creates a referral code; the user logs expenses, income, tasks and notes (typed or spoken), plus sleep and work pressure. The doctor gets an aggregated activity report (print / save as PDF).
 
-- **Patient portal** (`/`): sign in with a referral code, or click **Load 30-Day Demo Data** to try it instantly.
+- **User portal** (`/`): sign in with a referral code, or click **Load 30-Day Demo Data** to try it instantly.
 - **Doctor portal** (`/doctor`): create codes, load demo data, simulate 30 days, close a cycle, open the report.
-- **Report** (`/doctor/report/[code]`): results and how each one is measured. Never shows any patient text: no notes, tasks, sentences, quotes, amounts, names or recordings. The report never even loads the text from the database.
+- **Report** (`/doctor/report/[code]`): results and how each one is measured. Never shows any user text: no notes, tasks, sentences, quotes, amounts, names or recordings. The report never even loads the text from the database.
 - **Language:** English by default. Use the **EN / العربية** toggle (or add `?lang=ar`) for Arabic with right-to-left layout.
 
 Stack: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Prisma 5, PostgreSQL (Neon).
@@ -40,9 +40,9 @@ See [DEPLOY.md](DEPLOY.md) for step-by-step instructions.
 
 - **Data stored in PostgreSQL only.** Voice recordings are stored as bytes in the `AudioClip` table, so the app works on Vercel without a local file system.
 - **Demo reset** deletes only demo cycles (`isDemo = true`), never real referral codes.
-- **Privacy:** the welcome screen tells patients that their logged data is shared with the doctor as aggregated usage data. The report contains only counts, rates, averages, day numbers and the method behind each figure. The patient sees their own full entries in their own app.
+- **Privacy:** the welcome screen tells users that their logged data is shared with the doctor as aggregated usage data. The report contains only counts, rates, averages, day numbers and the method behind each figure. The user sees their own full entries in their own app.
 - **Not a clinical tool.** The indicators support follow-up and are not a diagnosis. The doctor portal is behind `DOCTOR_PASSWORD` (see DEPLOY.md).
-- Voice input uses the browser Web Speech API (Chrome or Edge work best). If it is unavailable, patients type instead.
+- Voice input uses the browser Web Speech API (Chrome or Edge work best). If it is unavailable, users type instead.
 
 ## Project structure
 
@@ -50,10 +50,10 @@ See [DEPLOY.md](DEPLOY.md) for step-by-step instructions.
 app/
   page.tsx                    entry: referral sign-in + demo button
   layout.tsx                  root layout (English default)
-  patient/page.tsx            patient portal (home, log & search, ask)
+  patient/page.tsx            user portal (home, log & search, ask)
   doctor/page.tsx             doctor portal
   doctor/report/[code]/       aggregated report (print / PDF)
-  api/patient/*               patient API (login, consent, checkin, capture, entries, audio, ask, me)
+  api/patient/*               user API (login, consent, checkin, capture, entries, audio, ask, me)
   api/doctor/cycles/          list and create cycles
   api/demo/*                  quick demo, reset, simulate, close
 components/
@@ -66,6 +66,6 @@ lib/
   classify.ts, context.ts     sentence classification and context extraction
   analytics.ts                aggregated report (no sensitive fields)
   simulate.ts, demo.ts        30-day demo data generator
-  session.ts                  patient cookie session
+  session.ts                  user cookie session
 prisma/schema.prisma          PostgreSQL schema
 ```

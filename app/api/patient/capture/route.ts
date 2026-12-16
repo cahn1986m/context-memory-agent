@@ -11,6 +11,7 @@ import { recordUsage } from "@/lib/usage";
 import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
 import { deleteAfterMeasure } from "@/lib/audioRetention";
 import { purgeExpiredClips } from "@/lib/audioPurge";
+import { parseRemindAt } from "@/lib/remindTime";
 
 export const maxDuration = 60;
 
@@ -179,7 +180,11 @@ export async function POST(req: NextRequest) {
   }
 
   const entryIds: string[] = [];
+  const now = new Date();
   for (const e of plan.entries) {
+    // وقت تذكير المهمة إن ذكره المستخدم ("ذكّرني الساعة 9"): يصل إشعاراً على الهاتف بوقته
+    const at = e.kind === "task" ? parseRemindAt(e.timing, now) ?? parseRemindAt(e.text, now) : null;
+    const remindAt = at && at.getTime() > now.getTime() ? at : null;
     const row = await prisma.entry.create({
       data: {
         cycleId: cycle.id,
@@ -190,6 +195,7 @@ export async function POST(req: NextRequest) {
         task: e.task,
         person: e.person,
         timing: e.timing,
+        remindAt,
       },
     });
     entryIds.push(row.id);

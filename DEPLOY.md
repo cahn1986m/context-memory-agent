@@ -45,7 +45,7 @@ The build runs `npm install` (which runs `prisma generate` through `postinstall`
 
 ## 5. Try it
 
-Open your Vercel URL and click **Load 30-Day Demo Data**. It creates a ready-made 30-day cycle and signs you in as that patient. The doctor portal is at `/doctor`.
+Open your Vercel URL and click **Load 30-Day Demo Data**. It creates a ready-made 30-day cycle and signs you in as that user. The doctor portal is at `/doctor`.
 
 ## 6. (Optional) Enable Claude for smart input
 
@@ -53,11 +53,11 @@ Open your Vercel URL and click **Load 30-Day Demo Data**. It creates a ready-mad
 2. Locally, set `ANTHROPIC_API_KEY="sk-ant-..."` in `.env`.
 3. On Vercel, add `ANTHROPIC_API_KEY` under **Settings → Environment Variables** and redeploy.
 
-When the key is set, each sentence a patient adds is sent to Claude (model `claude-haiku-4-5-20251001`). Claude fixes speech-recognition and spelling mistakes and splits the sentence into expenses, income, tasks and notes. The request contains only the sentence text. It has no referral code, name, date or audio.
+When the key is set, each sentence a user adds is sent to Claude (model `claude-haiku-4-5-20251001`). Claude fixes speech-recognition and spelling mistakes and splits the sentence into expenses, income, tasks and notes. The request contains only the sentence text. It has no referral code, name, date or audio.
 
 If the key is missing, or the request fails or times out (8 seconds), the app silently uses its local rule-based classifier.
 
-Because the sentence text leaves the app when the key is set, make sure the welcome screen and your consent process cover this before real patients use it. Run `npx prisma db push` once after pulling this change: it adds a nullable `currency` column to `Transaction`.
+Because the sentence text leaves the app when the key is set, make sure the welcome screen and your consent process cover this before real users use it. Run `npx prisma db push` once after pulling this change: it adds a nullable `currency` column to `Transaction`.
 
 ## 7. Enable ElevenLabs speech-to-text for voice input
 
@@ -67,23 +67,23 @@ Because the sentence text leaves the app when the key is set, make sure the welc
 
 Voice notes are sent to ElevenLabs Speech-to-Text (`scribe_v1`) in Arabic or English, matching the interface language. The transcript then goes to Claude (step 6) if that key is also set. The audio is kept only until it has been measured (step 10), then deleted. If measuring fails it is deleted within 24 hours at the latest.
 
-If the key is missing, the patient sees a clear message that speech-to-text is not set up. If the service fails or times out (25 seconds), the patient sees a retry message and can type the note instead. Nothing is sent from the browser's own speech recognition.
+If the key is missing, the user sees a clear message that speech-to-text is not set up. If the service fails or times out (25 seconds), the user sees a retry message and can type the note instead. Nothing is sent from the browser's own speech recognition.
 
 Privacy: the **audio** leaves the app when this key is set. Cover this in the consent process as well.
 
 ## 8. Memory markers in speech
 
-With `ANTHROPIC_API_KEY` set, every sentence is also checked by Claude for four memory-related signs: repeating the same story or question, not finding a word ("that thing"), mixing up the day or date, and breaking off mid-sentence. This runs in parallel with step 6, so the patient does not wait longer.
+With `ANTHROPIC_API_KEY` set, every sentence is also checked by Claude for four memory-related signs: repeating the same story or question, not finding a word ("that thing"), mixing up the day or date, and breaking off mid-sentence. This runs in parallel with step 6, so the user does not wait longer.
 
-The request contains the new sentence (the raw transcript for voice), the patient's own sentences from the last 3 days, and today's date and time. It has no referral code, name or audio. Results are stored in the `SpeechCheck` table (one row per sentence, with short quotes). The doctor report reads only the sign type and the day from it; the quotes never reach the doctor. Without the key, simple word rules are used and the report says so.
+The request contains the new sentence (the raw transcript for voice), the user's own sentences from the last 3 days, and today's date and time. It has no referral code, name or audio. Results are stored in the `SpeechCheck` table (one row per sentence, with short quotes). The doctor report reads only the sign type and the day from it; the quotes never reach the doctor. Without the key, simple word rules are used and the report says so.
 
 Run `npx prisma db push` once after pulling this change: it adds the `SpeechCheck` table. Until then the app keeps working and the report says speech markers are not switched on.
 
-The usage page (`/doctor/usage`) has an accuracy check that runs Claude on synthetic test sentences (`lib/markerEval.ts`). These are written for the check, not taken from patients.
+The usage page (`/doctor/usage`) has an accuracy check that runs Claude on synthetic test sentences (`lib/markerEval.ts`). These are written for the check, not taken from users.
 
 ## 9. Doctor password
 
-The doctor portal, the usage and accuracy page and real patient reports are locked.
+The doctor portal, the usage and accuracy page and real user reports are locked.
 
 1. On Vercel, add `DOCTOR_PASSWORD` under **Settings → Environment Variables**, Production only, with a password of your choice. Never commit it.
 2. Redeploy.
@@ -100,3 +100,16 @@ Voice is measured from the word timings ElevenLabs returns with the transcriptio
 - **Build fails on Prisma:** the build uses `binaryTargets = ["native", "rhel-openssl-3.0.x"]`, which Vercel needs. Do not remove it.
 - **Voice recording is missing:** recordings are deleted once measured (or after 24 hours), so an old recording is expected to be gone. Only the transcript and the speech numbers stay. Uploads over 6 MB are rejected.
 - **Local dev on Windows:** if `prisma generate` reports `EPERM ... query_engine`, stop any running `node` process (dev server, editor TypeScript server) and run it again.
+
+## 11. Phone app and notifications
+
+The site installs as a phone app (Chrome on Android: menu ⋮, then "Add to Home screen" or "Install app"; the user screen also shows an install button). It opens at `/patient` without the browser bar and stays signed in for 31 days.
+
+Notifications need two server variables, made once with `npx web-push generate-vapid-keys`:
+
+- `VAPID_PUBLIC_KEY`
+- `VAPID_PRIVATE_KEY`
+
+Without them the notification card stays hidden and nothing is sent. The cron `/api/cron/notify` runs every minute (`vercel.json`, needs a paid Vercel plan). It sends task reminders at the time the user said ("remind me at 9", Dubai time) and "record your note" at 10:00, 15:00 and 20:00 Dubai time, skipped if the user recorded in the last 2 hours. Each user can turn the 3-a-day reminder off. If `CRON_SECRET` is set, the cron checks it.
+
+Database: run `npx prisma db push` once (adds `PushSub`, `Cycle.nudgesOn`, `Cycle.lastNudgeAt`, `Cycle.pilotLabel`, `Entry.remindAt`, `Entry.remindedAt`).

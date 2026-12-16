@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LangToggle } from "@/components/LangToggle";
+import { isStandalone } from "@/components/AppSetup";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key } from "@/lib/i18n";
 
@@ -28,6 +29,9 @@ function EntryInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+  // من أيقونة التطبيق على الهاتف: شاشة الدخول فقط، بلا الديمو ولا بوابة الطبيب
+  const [appMode, setAppMode] = useState(false);
+  useEffect(() => setAppMode(isStandalone()), []);
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
@@ -98,12 +102,14 @@ function EntryInner() {
         <p className="mt-1 text-sm text-stone-500">{tt("entryPortals")}</p>
       </header>
 
+      {!appMode && (
       <section className="card space-y-3 border-sage-300 bg-sage-50/60 text-center">
         <p className="text-sm text-stone-700">{tt("demoHint")}</p>
         <button className="btn-primary w-full py-3 text-base" onClick={loadDemo} disabled={demoBusy}>
           {demoBusy ? tt("demoLoading") : tt("demoButton")}
         </button>
       </section>
+      )}
 
       <form onSubmit={signIn} className="card space-y-4">
         {step === "code" ? (
@@ -175,11 +181,13 @@ function EntryInner() {
         )}
       </form>
 
+      {!appMode && (
       <footer className="text-center text-sm text-stone-500">
         <Link href={`/doctor?lang=${lang}`} className="underline underline-offset-4 hover:text-sage-700">
           {tt("doctorPortal")}
         </Link>
       </footer>
+      )}
     </main>
   );
 }
