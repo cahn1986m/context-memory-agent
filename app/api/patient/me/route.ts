@@ -20,8 +20,11 @@ export async function GET(req: NextRequest) {
     consented: !!cycle.consentAt,
     status: cycle.status,
     dayIndex: day,
-    totalDays: 30,
-    daysLeft: daysLeft(cycle.endsAt, now),
+    // تجربة الأسبوع: 7 أيام (الرمز يبقى مفتوحاً بضعة أيام زيادة إن تأخر المجرّب بالبدء)
+    totalDays: cycle.pilotLabel ? cycle.durationDays : 30,
+    daysLeft: cycle.pilotLabel
+      ? Math.max(0, cycle.durationDays - dayIndexOf(cycle.startedAt, now))
+      : daysLeft(cycle.endsAt, now),
     todayCheckIn: checkIn ? { sleep: checkIn.sleep, pressure: checkIn.pressure } : null,
     // خطة المتابعة: الوحدات المفعّلة والمدة والملاحظة التوجيهية فقط
     plan: { activeModules: cycle.activeModules, durationDays: cycle.durationDays, focusNote: cycle.focusNote },
