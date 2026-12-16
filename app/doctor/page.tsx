@@ -482,6 +482,9 @@ function DoctorInner() {
             <Link href={`/doctor/usage?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
               {tt("uTitle")}
             </Link>
+            <Link href={`/doctor/pilot?lang=${lang}`} className="text-stone-500 underline underline-offset-4 hover:text-sage-700">
+              {tt("plLink")}
+            </Link>
             <button className="text-stone-500 underline underline-offset-4 hover:text-rose-700" onClick={lockPortal}>
               {tt("docLock")}
             </button>

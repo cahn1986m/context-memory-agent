@@ -14,6 +14,7 @@ model Cycle {
   code         String    @unique
   status       String    @default("active") // active | closed
   isDemo       Boolean   @default(false)   // دورات الديمو فقط تُحذف عند إعادة الضبط
+  pilotLabel   String?   // تجربة الأسبوع مع أشخاص أصحاء (اسم قصير مثل "Shadi"): بياناتهم تُحسب لحالها
   startedAt    DateTime  @default(now())
   endsAt       DateTime
   closedAt     DateTime?
