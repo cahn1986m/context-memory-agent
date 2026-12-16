@@ -92,7 +92,7 @@ Without it, only the demo works: anyone can press **Load 30-Day Demo Data** (hom
 
 ## 10. Voice measurement and audio deletion
 
-With `GEMINI_API_KEY` set, each recording is measured after it is saved (speech rate, pauses, hesitation sounds) and the result goes to the `VoiceCheck` table. The recording is then deleted from `AudioClip`. If measuring fails, the clip waits for the "Measure recordings now" button on the usage page or is deleted after 24 hours by the daily cleanup in `vercel.json` (`/api/cron/purge-audio`).
+Voice is measured from the word timings ElevenLabs returns with the transcription itself (speech rate, pauses of 1 s or more, hesitation sounds when written, repeated words). No extra service and no extra call: `GEMINI_API_KEY` is no longer used. The measure is saved in `VoiceCheck` at transcription time and linked to the note when it is saved; a recording that was measured is never stored in `AudioClip`. If measuring was not possible, the clip waits for the "Measure recordings now" button on the usage page (which re-transcribes it with ElevenLabs) or is deleted after 24 hours by the daily cleanup in `vercel.json` (`/api/cron/purge-audio`).
 
 ## Troubleshooting
 
