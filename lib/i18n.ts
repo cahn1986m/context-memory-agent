@@ -38,7 +38,7 @@ const en = {
   welcomeP1:
     "Log expenses, tasks, notes and sleep in a few seconds.",
   welcomeP2:
-    "Your doctor sees counts, plus a few short quotes that show memory markers. Never amounts.",
+    "Your doctor sees only results (counts, percentages, trends) and how they are measured. Never your words, never amounts, never your recordings.",
   welcomeP3:
     "AI (Claude, ElevenLabs, Gemini) handles your text and voice only to organize your day and to measure pauses in your speech. Your recordings are deleted once they are measured, and within 24 hours at the latest. We keep the written text and the speech numbers (pace, pauses), not your voice. During this test, Gemini runs on a free plan where Google may use recordings to improve its products.",
   transcribing: "Transcribing...",
@@ -162,7 +162,7 @@ const en = {
   vmFail: "Not measured:",
   vmLeft: "{n} more recordings are waiting. Press the button again.",
   mSpeech: "memory markers in speech",
-  spTitle: "Memory markers in the patient's own words",
+  spTitle: "Memory markers in the patient's speech (counts only)",
   spIntro:
     "Claude reads every sentence the patient says or types, together with their sentences from the previous 3 days, and marks four signs. Figures are the share of checked sentences with each sign.",
   spAny: "Sentences with any marker",
@@ -174,6 +174,32 @@ const en = {
   spOf: "{k} of {n}",
   spSmall: "Small sample",
   spCountsAll: "Sentences checked so far: {n}",
+  spDaysTitle: "Days with each marker (last 7 days)",
+  spDaysTitleAll: "Days with each marker so far",
+  spOnDays: "day {days}",
+  spFirstToldDays: "first told on day {days}",
+  spNoWords: "Only day numbers are shown. The patient's words never reach this report.",
+  howTitle: "How each indicator is measured",
+  howIntro: "The method behind every figure above. The analysis runs on the patient's own entries; this report shows only the results.",
+  howCompareL: "Change from the patient's own normal",
+  howCompare:
+    "The first {b} days are this patient's baseline. From day {d}, the last 7 days are compared with it. % = relative change for counts and times; pts = change in percentage points for shares. A change is marked only above 10% or 10 pts, and only with enough data in both periods.",
+  howActive: "Share of days in the period with at least one item logged (note, task, expense or income).",
+  howTasks: "Tasks the patient logged in the period, and the share of them later marked done.",
+  howItems: "All notes, tasks, expenses and incomes logged, divided by the days with any activity.",
+  howNotes: "Notes logged in the period divided by the number of days.",
+  howFocusL: "Reaction time, variability, early taps",
+  howFocus:
+    "A 15-second tap test: tap when the circle turns green, 5 rounds. Reaction time = average time to tap (ms); variability = how much the 5 times spread (standard deviation, ms); early taps = taps before green, per test.",
+  howSpeech:
+    "Claude (Haiku 4.5) reads each new sentence together with the patient's own sentences from the previous 3 days and today's date, and marks four signs: the same story or question told again as new; a placeholder instead of a word (\"that thing\"); a day, date or time that conflicts with today; a sentence that breaks off. Figures = share of checked sentences with a sign. A change needs at least {m} sentences in each period. This report receives only the sign type and the day, never the sentence.",
+  howVoice:
+    "Gemini listens to the audio itself (not the text) and measures words per minute, silent pauses of 1 s or more, and hesitation sounds (\"um\", \"uh\"). Recordings under {x} s are skipped and all recordings of a period are added up; a change needs at least {s} s of speech in each period. The recording is deleted after it is measured.",
+  howVoiceShare: "Share of notes and tasks entered by voice instead of typing.",
+  howRhythm: "Share of items logged in the morning (5–11), midday (11–16), evening (16–21) and late night (21–5), UAE time.",
+  howPrivacyL: "What the doctor never sees",
+  howPrivacy:
+    "No note, task, sentence, quote, amount or recording. Not even short examples. The patient keeps full access to their own entries in their own app.",
   spExamples: "Examples from the last 7 days",
   spExamplesAll: "Examples so far",
   spDay: "day {n}",
@@ -184,7 +210,7 @@ const en = {
   spRules:
     "{n} sentences were checked by simple word rules because Claude was not available. These are less reliable.",
   spNote:
-    "Descriptive signs in the patient's own words, not a diagnosis. Quotes are shown so the doctor can judge each one.",
+    "Descriptive signs found in the patient's own speech, not a diagnosis. The words themselves stay private to the patient.",
   chartMarkers: "Share of each day's sentences with a memory marker",
   uKindMarkers: "memory markers",
   evTitle: "Accuracy check for speech markers",
@@ -395,7 +421,7 @@ const en = {
   doctorSubtitle: "Create a 30-day referral code for a patient.",
   reportExplainTitle: "What the report shows",
   reportExplain1: "Aggregated indicators only.",
-  reportExplain2: "Text is shown only as short quotes that show memory markers. Never amounts.",
+  reportExplain2: "No patient text at all: no notes, no quotes, no amounts. Each indicator comes with how it is measured.",
   reportExplain3: "Sleep and pressure comparisons show patterns, not causes.",
   reportExplainFoot: "Supporting indicators, not a diagnosis.",
   createCode: "Create new 30-day code",
@@ -424,7 +450,7 @@ const en = {
   patientPortal: "Patient portal",
   // التقرير
   reportTitle: "Activity report",
-  reportScope: "Aggregated indicators. The only text shown is short quotes that show memory markers. No amounts.",
+  reportScope: "Results and methods only. No patient text, no quotes, no amounts, no recordings.",
   backToDoctor: "← Doctor portal",
   printPdf: "Print / Save as PDF",
   interim: "Active (interim report)",
@@ -525,7 +551,7 @@ const ar: typeof en = {
   welcomeP1:
     "سجّل مصاريفك ومهامك وملاحظاتك ونومك في ثوانٍ.",
   welcomeP2:
-    "يرى طبيبك الأعداد، ومعها اقتباسات قصيرة تُظهر علامات الذاكرة. لا يرى مبالغك.",
+    "يرى طبيبك النتائج فقط (أعداد ونسب واتجاهات) وطريقة قياسها. لا يرى كلامك ولا مبالغك ولا تسجيلاتك أبداً.",
   welcomeP3:
     "يعالج Claude وElevenLabs وGemini نصوصك وصوتك فقط لتنظيم يومك ولقياس الوقفات بكلامك. يُحذف تسجيلك الصوتي بعد قياسه، وخلال 24 ساعة كحد أقصى. نحتفظ بالنص المكتوب وأرقام الكلام (السرعة والوقفات)، لا بصوتك. خلال هذه التجربة يعمل Gemini بخطة مجانية تسمح لـ Google باستخدام التسجيلات لتحسين منتجاتها.",
   transcribing: "جارٍ تحويل الصوت...",
@@ -646,7 +672,7 @@ const ar: typeof en = {
   vmFail: "لم يُقَس:",
   vmLeft: "بقي {n} تسجيلات. اضغط الزر مرة أخرى.",
   mSpeech: "علامات الذاكرة بالكلام",
-  spTitle: "علامات الذاكرة بكلام المريض نفسه",
+  spTitle: "علامات الذاكرة في كلام المريض (أعداد فقط)",
   spIntro:
     "يقرأ Claude كل جملة يقولها المريض أو يكتبها مع جمله من آخر 3 أيام، ويؤشّر على أربع علامات. الأرقام نسبة الجمل المفحوصة التي فيها كل علامة.",
   spAny: "جمل فيها أي علامة",
@@ -658,6 +684,32 @@ const ar: typeof en = {
   spOf: "{k} من {n}",
   spSmall: "عيّنة صغيرة",
   spCountsAll: "الجمل المفحوصة حتى الآن: {n}",
+  spDaysTitle: "الأيام التي ظهرت فيها كل علامة (آخر 7 أيام)",
+  spDaysTitleAll: "الأيام التي ظهرت فيها كل علامة حتى الآن",
+  spOnDays: "اليوم {days}",
+  spFirstToldDays: "حكاها أول مرة باليوم {days}",
+  spNoWords: "تظهر أرقام الأيام فقط. كلام المريض لا يصل لهذا التقرير أبداً.",
+  howTitle: "كيف يُقاس كل مؤشر",
+  howIntro: "الطريقة وراء كل رقم في الأعلى. التحليل يجري على تسجيلات المريض نفسه، والتقرير يعرض النتائج فقط.",
+  howCompareL: "التغيّر عن طبيعة المريض نفسه",
+  howCompare:
+    "أول {b} يوماً هي المرجع (طبيعة هذا المريض). من اليوم {d} تُقارن آخر 7 أيام بها. % = تغيّر نسبي للأعداد والأزمنة، ونقاط = فرق النسب. يُعلَّم التغيّر فقط فوق 10% أو 10 نقاط، ومع بيانات كافية بالفترتين.",
+  howActive: "نسبة أيام الفترة التي سُجّل فيها بند واحد على الأقل (ملاحظة أو مهمة أو مصروف أو دخل).",
+  howTasks: "المهام التي سجّلها المريض بالفترة، ونسبة ما عُلِّم منها كمنجز.",
+  howItems: "كل الملاحظات والمهام والمصاريف والمداخيل المسجّلة، مقسومة على الأيام التي فيها نشاط.",
+  howNotes: "عدد الملاحظات بالفترة مقسوماً على عدد أيامها.",
+  howFocusL: "زمن الاستجابة والتذبذب والضغطات المتسرعة",
+  howFocus:
+    "فحص ضغط مدته 15 ثانية: يضغط المريض عندما تخضرّ الدائرة، 5 جولات. زمن الاستجابة = متوسط زمن الضغط (ms)، والتذبذب = مدى تباعد الأزمنة الخمسة (انحراف معياري، ms)، والضغطات المتسرعة = ضغطات قبل الأخضر بكل فحص.",
+  howSpeech:
+    "يقرأ Claude (Haiku 4.5) كل جملة جديدة مع جمل المريض نفسه من آخر 3 أيام وتاريخ اليوم، ويعلّم أربع علامات: نفس القصة أو السؤال كأنه جديد، وكلمة بديلة عن اسم الشيء (\"هداك الشي\")، ويوم أو تاريخ أو وقت يتعارض مع اليوم، وجملة مقطوعة. الأرقام = نسبة الجمل المفحوصة التي فيها علامة. التغيّر يحتاج {m} جملة على الأقل بكل فترة. يصل لهذا التقرير نوع العلامة واليوم فقط، لا الجملة.",
+  howVoice:
+    "يسمع Gemini الصوت نفسه (لا النص) ويقيس الكلمات بالدقيقة، والوقفات الصامتة ثانية فأكثر، وأصوات التردد (\"إمم\"، \"آآ\"). التسجيلات الأقصر من {x} ثوانٍ لا تُحسب، وتُجمع كل تسجيلات الفترة، والتغيّر يحتاج {s} ثانية كلام على الأقل بكل فترة. يُحذف التسجيل بعد قياسه.",
+  howVoiceShare: "نسبة الملاحظات والمهام المسجّلة بالصوت بدل الكتابة.",
+  howRhythm: "نسبة البنود المسجّلة صباحاً (5–11) وظهراً (11–16) ومساءً (16–21) وآخر الليل (21–5)، بتوقيت الإمارات.",
+  howPrivacyL: "ما لا يراه الطبيب أبداً",
+  howPrivacy:
+    "ولا ملاحظة ولا مهمة ولا جملة ولا اقتباس ولا مبلغ ولا تسجيل، ولا حتى أمثلة قصيرة. المريض وحده يرى كل تسجيلاته كاملة في تطبيقه.",
   spExamples: "أمثلة من آخر 7 أيام",
   spExamplesAll: "أمثلة حتى الآن",
   spDay: "اليوم {n}",
@@ -666,7 +718,7 @@ const ar: typeof en = {
   spNoExamples: "لم تظهر علامات في هذه الفترة.",
   spUnavailable: "علامات الكلام غير مفعّلة على هذا الخادم بعد.",
   spRules: "{n} جملة فُحصت بقواعد كلمات بسيطة لأن Claude لم يكن متاحاً، وهذه أقل دقة.",
-  spNote: "علامات وصفية بكلام المريض نفسه، وليست تشخيصاً. الاقتباسات معروضة ليحكم الطبيب على كل واحدة بنفسه.",
+  spNote: "علامات وصفية في كلام المريض نفسه، وليست تشخيصاً. الكلام نفسه يبقى خاصاً بالمريض.",
   chartMarkers: "نسبة جمل كل يوم التي فيها علامة ذاكرة",
   uKindMarkers: "علامات الذاكرة",
   evTitle: "فحص دقة علامات الكلام",
@@ -863,7 +915,7 @@ const ar: typeof en = {
   doctorSubtitle: "أنشئ كود متابعة لمدة 30 يوماً وأعطه للمريض.",
   reportExplainTitle: "ما الذي يعرضه التقرير",
   reportExplain1: "مؤشرات مجمّعة فقط.",
-  reportExplain2: "لا تظهر النصوص إلا اقتباسات قصيرة تُظهر علامات الذاكرة. لا تظهر المبالغ.",
+  reportExplain2: "لا يظهر أي نص للمريض: لا ملاحظات ولا اقتباسات ولا مبالغ. كل مؤشر معه طريقة قياسه.",
   reportExplain3: "مقارنات النوم والضغط تُظهر أنماطاً لا أسباباً.",
   reportExplainFoot: "مؤشرات داعمة وليست تشخيصاً.",
   createCode: "إنشاء كود متابعة جديد (30 يوماً)",
@@ -891,7 +943,7 @@ const ar: typeof en = {
   closedSent: "تم إغلاق الدورة {code} وإرسال التقرير إلى البوابة",
   patientPortal: "بوابة المريض",
   reportTitle: "تقرير النشاط المجمّع",
-  reportScope: "مؤشرات مجمّعة. النص الوحيد المعروض اقتباسات قصيرة تُظهر علامات الذاكرة. لا مبالغ.",
+  reportScope: "نتائج وطريقة قياس فقط. لا نص للمريض ولا اقتباسات ولا مبالغ ولا تسجيلات.",
   backToDoctor: "← بوابة الطبيب",
   printPdf: "طباعة / حفظ كملف PDF",
   interim: "نشطة (تقرير مؤقت)",

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { accessFromRequest } from "@/lib/doctorSession";
 import { parseStored } from "@/lib/markers";
 import { REAL_SCRIPT, buildRecordings, scoreReal, type RealKind } from "@/lib/realEval";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 // (حكم Claude وقت التسجيل) ويقارنه بالنص الثابت. لا يستدعي أي خدمة، ولا يكتب شيئاً،
 // ولا يعيد نص المريض: فقط أرقام الأسطر والأحكام.
 export async function POST(req: NextRequest) {
+  if (!accessFromRequest(req).full) return NextResponse.json({ error: "errDoctorLocked" }, { status: 401 });
   const body = (await req.json().catch(() => ({}))) as { code?: unknown };
   const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
   if (!code) return NextResponse.json({ error: "noCode" }, { status: 400 });

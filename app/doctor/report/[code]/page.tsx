@@ -57,7 +57,9 @@ const SPEECH_LABEL: Record<SpeechKind, Key> = {
   trailing: "spTrail",
 };
 
-type SpeechRow = { dayIndex: number; method: string; markers: Marker[] };
+/** علامة بلا أي كلمة من كلام المريض: النوع، وللتكرار عمر المرة الأولى بالأيام */
+type MarkerNoText = { kind: Marker["kind"]; daysAgo?: number };
+type SpeechRow = { dayIndex: number; method: string; markers: MarkerNoText[] };
 
 /** فحوص الكلام للدورة. null إذا لم يكن الجدول موجوداً بعد على الخادم */
 async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
@@ -67,7 +69,12 @@ async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
       orderBy: { createdAt: "asc" },
       select: { dayIndex: true, method: true, markers: true },
     });
-    return rows.map((r) => ({ dayIndex: r.dayIndex, method: r.method, markers: parseStored(r.markers) }));
+    // الاقتباسات تُرمى هنا فوراً، فلا تصل لأي جزء من صفحة الطبيب
+    return rows.map((r) => ({
+      dayIndex: r.dayIndex,
+      method: r.method,
+      markers: parseStored(r.markers).map((m) => ({ kind: m.kind, daysAgo: m.earlier?.daysAgo })),
+    }));
   } catch {
     return null;
   }
@@ -82,7 +89,6 @@ type VoiceRow = {
   pauseSec: number;
   longestPauseSec: number;
   fillers: number;
-  note: string | null;
 };
 
 /** قياسات الصوت للدورة. null إذا لم يكن الجدول موجوداً بعد على الخادم */
@@ -100,13 +106,27 @@ async function loadVoice(cycleId: string): Promise<VoiceRow[] | null> {
         pauseSec: true,
         longestPauseSec: true,
         fillers: true,
-        note: true,
       },
     });
   } catch {
     return null;
   }
 }
+
+/** شرح طريقة القياس لكل مؤشر: الطريقة فقط، بلا محتوى */
+const HOW_ROWS: [Key, Key][] = [
+  ["howCompareL", "howCompare"],
+  ["trendActive", "howActive"],
+  ["taskRate", "howTasks"],
+  ["c6Items", "howItems"],
+  ["c5Density", "howNotes"],
+  ["howFocusL", "howFocus"],
+  ["spTitle", "howSpeech"],
+  ["vcTitle", "howVoice"],
+  ["c5Voice", "howVoiceShare"],
+  ["c4", "howRhythm"],
+  ["howPrivacyL", "howPrivacy"],
+];
 
 const RHYTHM_KEY: Record<"morning" | "midday" | "evening" | "late", Key> = {
   morning: "c4Morning",
@@ -272,12 +292,12 @@ export default async function ReportPage({
   const tt: TT = (k, v) => t(lang, k, v);
   const code = decodeURIComponent(rawCode).toUpperCase();
 
-  // نقرأ النصوص والمبالغ للحساب فقط، ولا نعرضها أبداً في التقرير
+  // التقرير لا يقرأ نص المريض ولا مبالغه من قاعدة البيانات أصلاً: أرقام وأيام وأنواع فقط
   const cycle = await prisma.cycle.findUnique({
     where: { code },
     include: {
       checkIns: { select: { dayIndex: true, sleep: true, pressure: true } },
-      entries: { select: { dayIndex: true, text: true, kind: true, done: true, source: true, createdAt: true } },
+      entries: { select: { dayIndex: true, kind: true, done: true, source: true, createdAt: true } },
       transactions: { select: { dayIndex: true, kind: true, createdAt: true } },
       focusChecks: { select: { dayIndex: true, avgReactionMs: true, variabilityMs: true, falseStarts: true } },
       planActivities: { select: { dayIndex: true, module: true } },
@@ -301,37 +321,27 @@ export default async function ReportPage({
     speech: (speechRows ?? []).map((x) => ({ dayIndex: x.dayIndex, kinds: x.markers.map((m) => m.kind) })),
     voice: voiceRows ?? [],
   });
-  // ملاحظات Gemini عن آخر التسجيلات (وصف للصوت، بلا محتوى الكلام): الأحدث أولاً، بلا تكرار
-  const voiceNotes: { day: number; note: string }[] = [];
-  for (const v of [...(voiceRows ?? [])].reverse()) {
-    if (!v.note || voiceNotes.some((x) => x.note === v.note) || voiceNotes.length >= 3) continue;
-    if (c.hasBaseline && (v.dayIndex < c.recentWin[0] || v.dayIndex > c.recentWin[1])) continue;
-    voiceNotes.push({ day: v.dayIndex, note: v.note });
-  }
   const voiceDemo = (voiceRows ?? []).some((v) => v.method === "demo");
   const vcFew = "vcSmall" as Key;
-  // أمثلة العلامات: من آخر 7 أيام إن كان المرجع جاهزاً، وإلا من كل الدورة. مثالان لكل نوع، الأحدث أولاً
-  const exampleWin = c.hasBaseline ? c.recentWin : ([1, c.today] as [number, number]);
-  const examples = {} as Record<SpeechKind, { day: number; quote: string; earlier?: { day: number; quote: string } }[]>;
+  // أين ظهرت العلامات: أرقام الأيام فقط، بلا أي كلمة من كلام المريض. من آخر 7 أيام إن كان المرجع جاهزاً، وإلا من كل الدورة
+  const markerWin = c.hasBaseline ? c.recentWin : ([1, c.today] as [number, number]);
+  const markerDays = {} as Record<SpeechKind, number[]>;
+  const firstTold = new Set<number>();
   for (const kind of SPEECH_KINDS) {
-    const seen = new Set<string>();
-    examples[kind] = [];
-    for (const row of [...(speechRows ?? [])].reverse()) {
-      if (row.dayIndex < exampleWin[0] || row.dayIndex > exampleWin[1]) continue;
+    const days = new Set<number>();
+    for (const row of speechRows ?? []) {
+      if (row.dayIndex < markerWin[0] || row.dayIndex > markerWin[1]) continue;
       for (const m of row.markers) {
-        if (m.kind !== kind || seen.has(m.quote) || examples[kind].length >= 2) continue;
-        seen.add(m.quote);
-        examples[kind].push({
-          day: row.dayIndex,
-          quote: m.quote,
-          // التكرار يُعرض مع المرة الأولى ويومها، ليتأكد الطبيب بنفسه أنها القصة نفسها
-          earlier: m.earlier ? { day: row.dayIndex - m.earlier.daysAgo, quote: m.earlier.quote } : undefined,
-        });
+        if (m.kind !== kind) continue;
+        days.add(row.dayIndex);
+        if (kind === "repeat" && m.daysAgo !== undefined) firstTold.add(row.dayIndex - m.daysAgo);
       }
     }
+    markerDays[kind] = [...days].sort((a, b) => a - b);
   }
+  const dayList = (xs: number[]) => xs.join(lang === "ar" ? "، " : ", ");
   const byRules = (speechRows ?? []).filter((x) => x.method === "rules").length;
-  const anyExample = SPEECH_KINDS.some((k) => examples[k].length > 0);
+  const anyMarkerDay = SPEECH_KINDS.some((k) => markerDays[k].length > 0);
   // التزام خطة المتابعة: نسب أيام فقط للوحدات المفعّلة، بلا نصوص ولا مبالغ
   const planDays = Math.min(cycle.durationDays, dayIndexOf(cycle.startedAt));
   const planRows = planAdherence({
@@ -499,45 +509,27 @@ export default async function ReportPage({
             </p>
             <div className="space-y-2">
               <h3 className="text-sm font-medium text-ink">
-                {c.hasBaseline ? tt("spExamples") : tt("spExamplesAll")}
+                {c.hasBaseline ? tt("spDaysTitle") : tt("spDaysTitleAll")}
               </h3>
-              {anyExample ? (
+              {anyMarkerDay ? (
                 <ul className="space-y-1 text-sm">
-                  {SPEECH_KINDS.filter((k) => examples[k].length > 0).map((k) =>
-                    examples[k].some((ex) => ex.earlier) ? (
-                      <li key={k} className="space-y-1">
-                        <span className="text-stone-500">{tt(SPEECH_LABEL[k])}:</span>
-                        {examples[k].map((ex, i) => (
-                          <div key={i} className="ms-3 border-s-2 border-stone-200 ps-3">
-                            <div>
-                              <bdi className="text-ink">«{ex.quote}»</bdi>{" "}
-                              <span className="text-xs text-stone-400">({tt("spDay", { n: ex.day })})</span>
-                            </div>
-                            {ex.earlier && (
-                              <div className="text-xs text-stone-500">
-                                {tt("spFirstTold", { n: ex.earlier.day })}: <bdi>«{ex.earlier.quote}»</bdi>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </li>
-                    ) : (
+                  {SPEECH_KINDS.filter((k) => markerDays[k].length > 0).map((k) => (
                     <li key={k}>
                       <span className="text-stone-500">{tt(SPEECH_LABEL[k])}: </span>
-                      {examples[k].map((ex, i) => (
-                        <span key={i}>
-                          {i > 0 && <span className="text-stone-400"> · </span>}
-                          <bdi className="text-ink">«{ex.quote}»</bdi>{" "}
-                          <span className="text-xs text-stone-400">({tt("spDay", { n: ex.day })})</span>
+                      <span className="text-ink">{tt("spOnDays", { days: dayList(markerDays[k]) })}</span>
+                      {k === "repeat" && firstTold.size > 0 && (
+                        <span className="text-xs text-stone-500">
+                          {" "}
+                          ({tt("spFirstToldDays", { days: dayList([...firstTold].sort((a, b) => a - b)) })})
                         </span>
-                      ))}
+                      )}
                     </li>
-                    ),
-                  )}
+                  ))}
                 </ul>
               ) : (
                 <p className="text-sm text-stone-500">{tt("spNoExamples")}</p>
               )}
+              <p className="text-xs text-stone-500">{tt("spNoWords")}</p>
             </div>
             <TrendChart
               {...chartCommon}
@@ -570,19 +562,6 @@ export default async function ReportPage({
                 ? tt("vcCounts", { bs: c.voice.secondsBaseline, b: c.voice.clipsBaseline, rs: c.voice.secondsRecent, r: c.voice.clipsRecent, m: VOICE_MIN_SEC, x: VOICE_MIN_CLIP_SEC })
                 : tt("vcCountsAll", { s: Math.round(voiceRows.filter((v) => v.seconds >= VOICE_MIN_CLIP_SEC).reduce((a, v) => a + v.seconds, 0)), n: voiceRows.filter((v) => v.seconds >= VOICE_MIN_CLIP_SEC).length, x: VOICE_MIN_CLIP_SEC, m: VOICE_MIN_SEC })}
             </p>
-            {voiceNotes.length > 0 && (
-              <div className="space-y-1">
-                <h3 className="text-sm font-medium text-ink">{tt("vcNotes")}</h3>
-                <ul className="space-y-1 text-sm">
-                  {voiceNotes.map((x, i) => (
-                    <li key={i}>
-                      <bdi className="text-ink">{x.note}</bdi>{" "}
-                      <span className="text-xs text-stone-400">({tt("spDay", { n: x.day })})</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
             <TrendChart {...chartCommon} title={tt("chartVoice")} mode="dot" values={c.daily.map((p) => p.voiceWpm)} />
           </>
         )}
@@ -670,6 +649,23 @@ export default async function ReportPage({
       </Card>
 
         </div>
+      </section>
+
+      <section className="card space-y-3 print:break-inside-avoid">
+        <div className="space-y-1">
+          <h2 className="font-medium text-sage-700">{tt("howTitle")}</h2>
+          <p className="text-xs text-stone-500">{tt("howIntro")}</p>
+        </div>
+        <dl className="space-y-3 text-sm">
+          {HOW_ROWS.map(([label, how]) => (
+            <div key={how}>
+              <dt className="font-medium text-ink">{tt(label)}</dt>
+              <dd className="text-stone-600">
+                {tt(how, { b: BASELINE_DAYS, d: TREND_FROM_DAY, m: SPEECH_MIN, x: VOICE_MIN_CLIP_SEC, s: VOICE_MIN_SEC })}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900 print:break-inside-avoid">

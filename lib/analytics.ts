@@ -1,7 +1,7 @@
 // مؤشرات مجمّعة فقط: لا تحتوي على نصوص أو مبالغ أو أسماء. تُحسب من النشاط الفعلي للمستخدم.
 export type ReportInput = {
   checkIns: { dayIndex: number; sleep: number; pressure: number }[];
-  entries: { dayIndex: number; text: string; kind: string; done: boolean; createdAt: Date }[];
+  entries: { dayIndex: number; kind: string; done: boolean; createdAt: Date }[];
   transactions: { dayIndex: number; kind: string }[];
 };
 

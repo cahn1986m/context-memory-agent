@@ -13,7 +13,7 @@ const MAX_CLIPS = 8;
 const BUDGET_MS = 40000; // يتوقف قبل حد الدالة (60 ث) ويعيد ما قاسه، والباقي بضغطة ثانية
 
 // يقيس بـ Gemini التسجيلات الحقيقية الأحدث التي لم يُقَس صوتها بعد (مثلاً إن فشل القياس وقت الحفظ).
-// يحفظ كل قياس ناجح، ويعيد لكل تسجيل: وقته، والنتيجة أو سبب الفشل. لا يعيد نص المريض ولا صوته.
+// يحفظ كل قياس ناجح، ويعيد لكل تسجيل: وقته، والنتيجة أو سبب الفشل. لا يعيد نص المريض ولا صوته ولا وصف Gemini: أرقام فقط.
 export async function POST(req: NextRequest) {
   if (!accessFromRequest(req).full) return NextResponse.json({ error: "errDoctorLocked" }, { status: 401 });
   // التسجيلات التي فشل قياسها ومرّ عليها 24 ساعة تُحذف أولاً، فلا تُقاس
@@ -39,7 +39,6 @@ export async function POST(req: NextRequest) {
     pausesPerMin: number | null;
     longestPauseSec: number | null;
     fillers: number | null;
-    note: string | null;
   }[] = [];
 
   const started = Date.now();
@@ -86,7 +85,6 @@ export async function POST(req: NextRequest) {
       pausesPerMin: m && min ? Math.round((m.pauses / min) * 10) / 10 : null,
       longestPauseSec: m ? m.longestPauseSec : null,
       fillers: m ? m.fillers : null,
-      note: m ? m.note : null,
     });
   }
 

@@ -4,7 +4,7 @@ A bilingual (English / Arabic) 30-day daily follow-up demo. A doctor creates a r
 
 - **Patient portal** (`/`): sign in with a referral code, or click **Load 30-Day Demo Data** to try it instantly.
 - **Doctor portal** (`/doctor`): create codes, load demo data, simulate 30 days, close a cycle, open the report.
-- **Report** (`/doctor/report/[code]`): aggregated indicators only. Never shows note text, task text, amounts or names.
+- **Report** (`/doctor/report/[code]`): results and how each one is measured. Never shows any patient text: no notes, tasks, sentences, quotes, amounts, names or recordings. The report never even loads the text from the database.
 - **Language:** English by default. Use the **EN / العربية** toggle (or add `?lang=ar`) for Arabic with right-to-left layout.
 
 Stack: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Prisma 5, PostgreSQL (Neon).
@@ -40,8 +40,8 @@ See [DEPLOY.md](DEPLOY.md) for step-by-step instructions.
 
 - **Data stored in PostgreSQL only.** Voice recordings are stored as bytes in the `AudioClip` table, so the app works on Vercel without a local file system.
 - **Demo reset** deletes only demo cycles (`isDemo = true`), never real referral codes.
-- **Privacy:** the welcome screen tells patients that their logged data is shared with the doctor as aggregated usage data. The report contains only counts, rates and averages.
-- **Not a clinical tool.** The indicators support follow-up and are not a diagnosis. The doctor portal has no authentication; add it before using real patient data.
+- **Privacy:** the welcome screen tells patients that their logged data is shared with the doctor as aggregated usage data. The report contains only counts, rates, averages, day numbers and the method behind each figure. The patient sees their own full entries in their own app.
+- **Not a clinical tool.** The indicators support follow-up and are not a diagnosis. The doctor portal is behind `DOCTOR_PASSWORD` (see DEPLOY.md).
 - Voice input uses the browser Web Speech API (Chrome or Edge work best). If it is unavailable, patients type instead.
 
 ## Project structure

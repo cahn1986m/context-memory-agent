@@ -75,7 +75,7 @@ Privacy: the **audio** leaves the app when this key is set. Cover this in the co
 
 With `ANTHROPIC_API_KEY` set, every sentence is also checked by Claude for four memory-related signs: repeating the same story or question, not finding a word ("that thing"), mixing up the day or date, and breaking off mid-sentence. This runs in parallel with step 6, so the patient does not wait longer.
 
-The request contains the new sentence (the raw transcript for voice), the patient's own sentences from the last 3 days, and today's date and time. It has no referral code, name or audio. Results are stored in the `SpeechCheck` table (one row per sentence, with short quotes) and shown in the doctor report. Without the key, simple word rules are used and the report says so.
+The request contains the new sentence (the raw transcript for voice), the patient's own sentences from the last 3 days, and today's date and time. It has no referral code, name or audio. Results are stored in the `SpeechCheck` table (one row per sentence, with short quotes). The doctor report reads only the sign type and the day from it; the quotes never reach the doctor. Without the key, simple word rules are used and the report says so.
 
 Run `npx prisma db push` once after pulling this change: it adds the `SpeechCheck` table. Until then the app keeps working and the report says speech markers are not switched on.
 

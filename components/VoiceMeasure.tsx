@@ -12,7 +12,6 @@ type Row = {
   pausesPerMin: number | null;
   longestPauseSec: number | null;
   fillers: number | null;
-  note: string | null;
 };
 
 /** زر قياس الصوت بـ Gemini للتسجيلات الحقيقية التي لم تُقَس بعد، مع نتيجة كل تسجيل أو سبب فشله */
@@ -71,7 +70,6 @@ export function VoiceMeasure({ lang }: { lang: Lang }) {
                     f: r.fillers ?? 0,
                     w: r.words ?? 0,
                   })}
-                  {r.note && <span className="block text-xs text-stone-500">{r.note}</span>}
                 </>
               ) : (
                 <span className="text-amber-800">
