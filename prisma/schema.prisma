@@ -19,6 +19,11 @@ model Cycle {
   closedAt     DateTime?
   reportSentAt DateTime?
   consentAt    DateTime? // وقت قبول المريض شاشة الترحيب
+  // الرقم السري الذي يختاره المريض أول مرة يدخل (بصمة فقط). الديمو بلا رقم
+  pinHash        String?
+  pinFails       Int       @default(0)
+  pinLockedUntil DateTime?
+  pinResetAt     DateTime? // متى أعاد الطبيب ضبط الرقم، ليُخبَر المريض
   createdAt    DateTime  @default(now())
 
   // خطة المتابعة التي يختارها الطبيب: وحدات مفعّلة، ومدة، وملاحظة توجيهية قصيرة

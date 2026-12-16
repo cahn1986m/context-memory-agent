@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
       reportSentAt: c.reportSentAt?.toISOString() ?? null,
       checkInDays: c._count.checkIns,
       entryCount: c._count.entries,
+      hasPin: !!c.pinHash,
       plan: { activeModules: c.activeModules, durationDays: c.durationDays, focusNote: c.focusNote },
     })),
   });

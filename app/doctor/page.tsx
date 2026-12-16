@@ -19,6 +19,7 @@ type CycleRow = {
   reportSentAt: string | null;
   checkInDays: number;
   entryCount: number;
+  hasPin?: boolean;
   plan: { activeModules: string[]; durationDays: number; focusNote: string | null };
 };
 
@@ -279,6 +280,21 @@ function DoctorInner() {
     load();
   }
 
+  async function resetPin(code: string) {
+    if (!window.confirm(tt("pinResetConfirm"))) return;
+    setBusy(code);
+    setNotice(null);
+    const res = await fetch(`/api/doctor/cycles/${code}/reset-pin`, { method: "POST" });
+    setBusy(null);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setNotice(errText(lang, data.error, "resetFailed"));
+      return;
+    }
+    setNotice(tt("pinResetDone", { code }));
+    load();
+  }
+
   async function lockPortal() {
     await fetch("/api/doctor/login", { method: "DELETE" });
     window.location.href = `/doctor?lang=${lang}`;
@@ -415,6 +431,9 @@ function DoctorInner() {
               {c.checkInDays} · {tt("entriesCount")} {c.entryCount}
               {c.reportSentAt && ` · ${tt("sentOn", { date: fmtDate(lang, c.reportSentAt) })}`}
             </p>
+            {!c.isDemo && (
+              <p className="text-xs text-stone-500">{c.hasPin ? tt("pinStatusSet") : tt("pinStatusNone")}</p>
+            )}
             <div className="flex flex-wrap gap-2">
               <Link href={`/doctor/report/${c.code}?lang=${lang}`} className="btn-primary text-sm">
                 {tt("viewReport")}
@@ -435,6 +454,11 @@ function DoctorInner() {
               >
                 {tt("closeCycle")}
               </button>
+              {!c.isDemo && isFull && c.hasPin && (
+                <button className="btn-ghost text-sm" disabled={busy === c.code} onClick={() => resetPin(c.code)}>
+                  {tt("pinReset")}
+                </button>
+              )}
             </div>
           </div>
         ))}
