@@ -14,7 +14,7 @@ type Row = {
   fillers: number | null;
 };
 
-/** زر قياس الصوت بـ Gemini للتسجيلات الحقيقية التي لم تُقَس بعد، مع نتيجة كل تسجيل أو سبب فشله */
+/** زر قياس الصوت (إعادة تفريغ بـ ElevenLabs وتوقيت الكلمات) للتسجيلات الحقيقية التي لم تُقَس بعد، مع نتيجة كل تسجيل أو سبب فشله */
 export function VoiceMeasure({ lang }: { lang: Lang }) {
   const tt = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
   const [busy, setBusy] = useState(false);

@@ -7,6 +7,8 @@ export const STT_MODEL = "scribe_v1";
 const TIMEOUT_MS = 25000;
 const MAX_TEXT = 2000;
 
+import type { SttWord } from "./voice";
+
 const ARABIC = /[؀-ۿ]/;
 
 export type SttLang = "ar" | "en";
@@ -16,8 +18,13 @@ export type SttLang = "ar" | "en";
  * billed: هل وصل الطلب إلى الخدمة وردّت بنجاح، أي أن الاستهلاك يُفوتَّر حتى لو رُفض النص.
  */
 export type Transcription =
-  | { ok: true; text: string; billed: true }
+  | { ok: true; text: string; words: SttWord[]; billed: true }
   | { ok: false; error: "errNoSttKey" | "errTranscribeFailed" | "errNoSpeech" | "errWrongLang"; billed: boolean };
+
+/** لغة نص محفوظ: عربية إن فيه حروف عربية */
+export function langOf(text: string): SttLang {
+  return ARABIC.test(text) ? "ar" : "en";
+}
 
 /** يتحقق أن النص يطابق اللغة المختارة: العربية تحتاج حروفاً عربية، والإنجليزية لا تقبلها */
 export function matchesLanguage(text: string, lang: SttLang): boolean {
@@ -34,8 +41,9 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
   form.append("model_id", STT_MODEL);
   form.append("language_code", lang);
   form.append("tag_audio_events", "false"); // بلا وسوم مثل (laughter) في النص المحفوظ
+  form.append("timestamps_granularity", "word"); // بداية ونهاية كل كلمة: منها نقيس سرعة الكلام والوقفات
 
-  let data: { text?: unknown; language_code?: unknown; language_probability?: unknown };
+  let data: { text?: unknown; language_code?: unknown; language_probability?: unknown; words?: unknown };
   try {
     const res = await fetch(URL, {
       method: "POST",
@@ -72,5 +80,10 @@ export async function transcribeWithElevenLabs(file: File, lang: SttLang): Promi
 
   if (!text) return { ok: false, error: "errNoSpeech", billed: true };
   if (!scriptOk) return { ok: false, error: "errWrongLang", billed: true };
-  return { ok: true, text, billed: true };
+  const words: SttWord[] = Array.isArray(data.words)
+    ? (data.words as Record<string, unknown>[])
+        .filter((w) => w && typeof w.text === "string" && typeof w.start === "number" && typeof w.end === "number")
+        .map((w) => ({ text: w.text as string, start: w.start as number, end: w.end as number, type: String(w.type ?? "word") }))
+    : [];
+  return { ok: true, text, words, billed: true };
 }

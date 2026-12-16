@@ -3,8 +3,10 @@ import { prisma } from "@/lib/db";
 import { accessFromRequest } from "@/lib/doctorSession";
 import { deleteAfterMeasure } from "@/lib/audioRetention";
 import { deleteClip, purgeExpiredClips } from "@/lib/audioPurge";
-import { measureVoice } from "@/lib/voice";
+import { measureFromWords } from "@/lib/voice";
 import { recordUsage } from "@/lib/usage";
+import { transcribeWithElevenLabs, langOf, STT_MODEL } from "@/lib/transcribe";
+import { elevenCost, estimateSecondsFromBytes } from "@/lib/pricing";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -12,8 +14,9 @@ export const dynamic = "force-dynamic";
 const MAX_CLIPS = 8;
 const BUDGET_MS = 40000; // يتوقف قبل حد الدالة (60 ث) ويعيد ما قاسه، والباقي بضغطة ثانية
 
-// يقيس بـ Gemini التسجيلات الحقيقية الأحدث التي لم يُقَس صوتها بعد (مثلاً إن فشل القياس وقت الحفظ).
-// يحفظ كل قياس ناجح، ويعيد لكل تسجيل: وقته، والنتيجة أو سبب الفشل. لا يعيد نص المريض ولا صوته ولا وصف Gemini: أرقام فقط.
+// يقيس التسجيلات الحقيقية الأحدث التي لم يُقَس صوتها بعد (مثلاً إن تعذّر القياس وقت التفريغ):
+// يعيد تفريغها بـ ElevenLabs ويحسب الأرقام من توقيت الكلمات. يحفظ كل قياس ناجح، ويعيد لكل تسجيل:
+// وقته، والنتيجة أو سبب الفشل. لا يعيد نص المستخدم ولا صوته: أرقام فقط.
 export async function POST(req: NextRequest) {
   if (!accessFromRequest(req).full) return NextResponse.json({ error: "errDoctorLocked" }, { status: 401 });
   // التسجيلات التي فشل قياسها ومرّ عليها 24 ساعة تُحذف أولاً، فلا تُقاس
@@ -49,26 +52,22 @@ export async function POST(req: NextRequest) {
       continue;
     }
     const bytes = Buffer.from(c.data);
-    const v = await measureVoice(bytes, c.mime, c.entry.text);
-    if (v.usage && v.model) {
-      await recordUsage({
-        provider: "google",
-        model: v.model,
-        kind: "voice",
-        inputTokens: v.usage.inputTokens,
-        outputTokens: v.usage.outputTokens,
-        costUsd: 0,
-      });
+    const file = new File([bytes], "note", { type: c.mime });
+    const tr = await transcribeWithElevenLabs(file, langOf(c.entry.text));
+    if (tr.billed) {
+      const seconds = estimateSecondsFromBytes(bytes.length, c.mime);
+      await recordUsage({ provider: "elevenlabs", model: STT_MODEL, kind: "voice", seconds, costUsd: elevenCost(seconds) });
     }
-    const m = v.measure;
+    const m = tr.ok ? measureFromWords(tr.words) : null;
+    const v = { problem: m ? null : tr.ok ? "fewWords" : tr.error };
     if (m) {
       await prisma.voiceCheck.create({
         data: {
           cycleId: c.entry.cycleId,
           entryId: c.entry.id,
           dayIndex: c.entry.dayIndex,
-          method: "gemini",
-          model: v.model,
+          method: "scribe",
+          model: STT_MODEL,
           ...m,
         },
       });

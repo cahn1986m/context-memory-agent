@@ -40,7 +40,7 @@ const en = {
   welcomeP2:
     "Your doctor sees only results (counts, percentages, trends) and how they are measured. Never your words, never amounts, never your recordings.",
   welcomeP3:
-    "AI (Claude, ElevenLabs, Gemini) handles your text and voice only to organize your day and to measure pauses in your speech. Your recordings are deleted once they are measured, and within 24 hours at the latest. We keep the written text and the speech numbers (pace, pauses), not your voice. During this test, Gemini runs on a free plan where Google may use recordings to improve its products.",
+    "AI (ElevenLabs and Claude) handles your text and voice only to organize your day and to measure the pace and pauses of your speech. Your recording is used once to write it as text and to measure it, and it is not kept (at most 24 hours if measuring failed). We keep the written text, which only you see, and the speech numbers (pace, pauses), not your voice. The doctor sees results only, never your words.",
   transcribing: "Transcribing...",
   transcribeFailed: "Could not transcribe audio, please try again or type your note.",
   listening: "Listening...",
@@ -133,7 +133,7 @@ const en = {
   mVoiceFillers: "hesitation sounds",
   vcTitle: "Voice: pauses, hesitation and speech rate",
   vcIntro:
-    "Gemini listens to each voice recording itself (not the text) and measures silent pauses of 1 second or more between words, hesitation sounds like \"um\", and words per minute. Figures are per minute of speech, over all recordings in the period.",
+    "ElevenLabs gives the start and end time of every spoken word while writing the recording as text. From those times we measure words per minute, silent pauses of 1 second or more between words, and hesitation sounds like \"um\" when the transcription writes them. Figures are per minute of speech, over all recordings in the period.",
   vcRate: "Speech rate (words per minute)",
   vcPauses: "Pauses of 1 s or more, per minute",
   vcFillers: "Hesitation sounds (\"um\", \"uh\"), per minute",
@@ -144,15 +144,15 @@ const en = {
   vcSmall: "Small sample",
   vcNone: "No voice recordings measured yet.",
   vcUnavailable: "Voice measures are not switched on for this server yet.",
-  vcNotes: "How recent recordings sound (Gemini's own words)",
+  vcNotes: "How recent recordings sound",
   vcDemo: "Demo patient: there is no real audio, so these voice figures are fixed sample values.",
   vcNote:
-    "Estimates by an AI model listening to the audio, not a clinical speech test and not a diagnosis. Single short recordings say little, so only weekly totals are compared. Gemini runs on its free plan here, where Google may use the audio to improve its products: fine for testing with your own voice, not for real patients.",
+    "Timing estimates from speech-to-text, not a clinical speech test and not a diagnosis. Single short recordings say little, so only weekly totals are compared.",
   chartVoice: "Speech rate per week, all recordings added up (words per minute)",
   uGemini: "Gemini",
   uKindVoice: "voice measures",
-  uGeminiNote: "Gemini runs on its free plan: its calls are counted here and cost $0.",
-  vmTitle: "Voice check with Gemini",
+  uGeminiNote: "Gemini was used for voice measures until Dec 16 on its free plan ($0). Voice is now measured from ElevenLabs word timings, with no extra call.",
+  vmTitle: "Voice check for unmeasured recordings",
   vmIntro: "Measures real patient recordings that don't have a voice check yet (newest 8), and shows the result or why it failed.",
   vmRun: "Measure recordings now",
   vmRunning: "Measuring...",
@@ -194,7 +194,7 @@ const en = {
   howSpeech:
     "Claude (Haiku 4.5) reads each new sentence together with the patient's own sentences from the previous 3 days and today's date, and marks four signs: the same story or question told again as new; a placeholder instead of a word (\"that thing\"); a day, date or time that conflicts with today; a sentence that breaks off. Figures = share of checked sentences with a sign. A change needs at least {m} sentences in each period. This report receives only the sign type and the day, never the sentence.",
   howVoice:
-    "Gemini listens to the audio itself (not the text) and measures words per minute, silent pauses of 1 s or more, and hesitation sounds (\"um\", \"uh\"). Recordings under {x} s are skipped and all recordings of a period are added up; a change needs at least {s} s of speech in each period. The recording is deleted after it is measured.",
+    "Measured from the start and end time of every word that ElevenLabs gives while writing the recording as text: words per minute, silent pauses of 1 s or more, and hesitation sounds (\"um\", \"uh\") when the transcription writes them. Recordings under {x} s are skipped and all recordings of a period are added up; a change needs at least {s} s of speech in each period. The recording itself is not kept.",
   howVoiceShare: "Share of notes and tasks entered by voice instead of typing.",
   howRhythm: "Share of items logged in the morning (5–11), midday (11–16), evening (16–21) and late night (21–5), UAE time.",
   howPrivacyL: "What the doctor never sees",
@@ -574,7 +574,7 @@ const ar: typeof en = {
   welcomeP2:
     "يرى طبيبك النتائج فقط (أعداد ونسب واتجاهات) وطريقة قياسها. لا يرى كلامك ولا مبالغك ولا تسجيلاتك أبداً.",
   welcomeP3:
-    "يعالج Claude وElevenLabs وGemini نصوصك وصوتك فقط لتنظيم يومك ولقياس الوقفات بكلامك. يُحذف تسجيلك الصوتي بعد قياسه، وخلال 24 ساعة كحد أقصى. نحتفظ بالنص المكتوب وأرقام الكلام (السرعة والوقفات)، لا بصوتك. خلال هذه التجربة يعمل Gemini بخطة مجانية تسمح لـ Google باستخدام التسجيلات لتحسين منتجاتها.",
+    "يعالج ElevenLabs وClaude نصوصك وصوتك فقط لتنظيم يومك ولقياس سرعة كلامك والوقفات فيه. يُستعمل تسجيلك مرة واحدة لكتابته نصاً وقياسه، ولا يُحفظ (24 ساعة كحد أقصى إن تعذّر القياس). نحتفظ بالنص المكتوب، وتراه أنت فقط، وبأرقام الكلام (السرعة والوقفات)، لا بصوتك. الطبيب يرى النتائج فقط، ولا يرى كلامك أبداً.",
   transcribing: "جارٍ تحويل الصوت...",
   transcribeFailed: "تعذّر تحويل الصوت، حاول مرة أخرى أو اكتب النص يدوياً",
   listening: "جارٍ الاستماع...",
@@ -665,7 +665,7 @@ const ar: typeof en = {
   mVoiceFillers: "أصوات التردد",
   vcTitle: "الصوت: الوقفات والتردد وسرعة الكلام",
   vcIntro:
-    "يسمع Gemini كل تسجيل صوتي نفسه (لا النص) ويقيس الوقفات الصامتة ثانية أو أكثر بين الكلمات، وأصوات التردد مثل «إمم»، وعدد الكلمات بالدقيقة. الأرقام لكل دقيقة كلام، على كل تسجيلات الفترة.",
+    "يعطي ElevenLabs وقت بداية ونهاية كل كلمة وهو يكتب التسجيل نصاً. من هذه الأوقات نقيس عدد الكلمات بالدقيقة، والوقفات الصامتة ثانية أو أكثر بين الكلمات، وأصوات التردد مثل «إمم» إن كتبها التفريغ. الأرقام لكل دقيقة كلام، على كل تسجيلات الفترة.",
   vcRate: "سرعة الكلام (كلمة بالدقيقة)",
   vcPauses: "وقفات ثانية أو أكثر، بالدقيقة",
   vcFillers: "أصوات التردد («إمم»، «آآ»)، بالدقيقة",
@@ -675,15 +675,15 @@ const ar: typeof en = {
   vcSmall: "عيّنة صغيرة",
   vcNone: "لا توجد تسجيلات صوتية مقاسة بعد.",
   vcUnavailable: "قياس الصوت غير مفعّل على هذا الخادم بعد.",
-  vcNotes: "كيف يبدو صوت التسجيلات الأخيرة (بكلام Gemini نفسه)",
+  vcNotes: "كيف يبدو صوت التسجيلات الأخيرة",
   vcDemo: "مريض الديمو: لا يوجد صوت حقيقي، فأرقام الصوت هذه قيم نموذجية ثابتة.",
   vcNote:
-    "تقديرات من نموذج ذكاء اصطناعي يسمع الصوت، وليست اختبار نطق سريرياً ولا تشخيصاً. التسجيل القصير وحده لا يعني شيئاً، لذلك نقارن مجموع كل أسبوع فقط. Gemini يعمل هنا بالخطة المجانية التي تسمح لـ Google باستخدام الصوت لتحسين منتجاتها: مناسب للتجربة بصوتك، لا لمرضى حقيقيين.",
+    "تقديرات توقيت من تحويل الكلام إلى نص، وليست اختبار نطق سريرياً ولا تشخيصاً. التسجيل القصير وحده لا يعني شيئاً، لذلك نقارن مجموع كل أسبوع فقط.",
   chartVoice: "سرعة الكلام لكل أسبوع، بجمع كل التسجيلات (كلمة بالدقيقة)",
   uGemini: "Gemini",
   uKindVoice: "قياس الصوت",
-  uGeminiNote: "Gemini يعمل بالخطة المجانية: طلباته معدودة هنا وتكلفتها 0 دولار.",
-  vmTitle: "فحص الصوت بـ Gemini",
+  uGeminiNote: "استُعمل Gemini لقياس الصوت حتى 16 ديسمبر بالخطة المجانية (0 دولار). الصوت يُقاس الآن من توقيت كلمات ElevenLabs بلا طلب إضافي.",
+  vmTitle: "فحص صوت التسجيلات غير المقاسة",
   vmIntro: "يقيس تسجيلات المرضى الحقيقية التي لم يُفحص صوتها بعد (أحدث 8)، ويعرض النتيجة أو سبب الفشل.",
   vmRun: "قِس التسجيلات الآن",
   vmRunning: "جارٍ القياس...",
@@ -725,7 +725,7 @@ const ar: typeof en = {
   howSpeech:
     "يقرأ Claude (Haiku 4.5) كل جملة جديدة مع جمل المريض نفسه من آخر 3 أيام وتاريخ اليوم، ويعلّم أربع علامات: نفس القصة أو السؤال كأنه جديد، وكلمة بديلة عن اسم الشيء (\"هداك الشي\")، ويوم أو تاريخ أو وقت يتعارض مع اليوم، وجملة مقطوعة. الأرقام = نسبة الجمل المفحوصة التي فيها علامة. التغيّر يحتاج {m} جملة على الأقل بكل فترة. يصل لهذا التقرير نوع العلامة واليوم فقط، لا الجملة.",
   howVoice:
-    "يسمع Gemini الصوت نفسه (لا النص) ويقيس الكلمات بالدقيقة، والوقفات الصامتة ثانية فأكثر، وأصوات التردد (\"إمم\"، \"آآ\"). التسجيلات الأقصر من {x} ثوانٍ لا تُحسب، وتُجمع كل تسجيلات الفترة، والتغيّر يحتاج {s} ثانية كلام على الأقل بكل فترة. يُحذف التسجيل بعد قياسه.",
+    "يُقاس من وقت بداية ونهاية كل كلمة يعطيه ElevenLabs وهو يكتب التسجيل نصاً: الكلمات بالدقيقة، والوقفات الصامتة ثانية فأكثر، وأصوات التردد (\"إمم\"، \"آآ\") إن كتبها التفريغ. التسجيلات الأقصر من {x} ثوانٍ لا تُحسب، وتُجمع كل تسجيلات الفترة، والتغيّر يحتاج {s} ثانية كلام على الأقل بكل فترة. التسجيل نفسه لا يُحفظ.",
   howVoiceShare: "نسبة الملاحظات والمهام المسجّلة بالصوت بدل الكتابة.",
   howRhythm: "نسبة البنود المسجّلة صباحاً (5–11) وظهراً (11–16) ومساءً (16–21) وآخر الليل (21–5)، بتوقيت الإمارات.",
   howPrivacyL: "ما لا يراه الطبيب أبداً",

@@ -4,13 +4,16 @@ import { MAX_AUDIO_BYTES } from "@/lib/limits";
 import { transcribeWithElevenLabs, STT_MODEL, type SttLang } from "@/lib/transcribe";
 import { elevenCost, estimateSecondsFromBytes } from "@/lib/pricing";
 import { recordUsage } from "@/lib/usage";
+import { prisma } from "@/lib/db";
+import { dayIndexOf } from "@/lib/cycle";
+import { measureFromWords } from "@/lib/voice";
 
 export const maxDuration = 30;
 
 const ALLOWED = ["webm", "mp4", "m4a", "ogg", "wav", "mpeg", "mp3", "flac"];
 
 // تفريغ الصوت للمريض المسجّل فقط عبر ElevenLabs Speech-to-Text.
-// النجاح: { text }. الفشل: { error } برمز مترجم تعرضه الواجهة.
+// النجاح: { text, voiceId }. الفشل: { error } برمز مترجم تعرضه الواجهة.
 export async function POST(req: NextRequest) {
   const cycle = await cycleFromRequest(req);
   if (!cycle || cycle.status !== "active") {
@@ -57,5 +60,20 @@ export async function POST(req: NextRequest) {
       result.error === "errNoSttKey" ? 503 : result.error === "errNoSpeech" || result.error === "errWrongLang" ? 422 : 502;
     return NextResponse.json({ error: result.error }, { status });
   }
-  return NextResponse.json({ text: result.text });
+  // قياس الصوت من توقيت الكلمات (نفس طلب التفريغ، بلا خدمة ثانية). يُحفظ معلّقاً بلا ملاحظة،
+  // ويُربط بالملاحظة عند الحفظ عبر voiceId. القياس المعلّق الذي لا يُربط لا يدخل أي تقرير
+  const measure = measureFromWords(result.words);
+  let voiceId: string | null = null;
+  if (measure) {
+    try {
+      const row = await prisma.voiceCheck.create({
+        data: { cycleId: cycle.id, entryId: null, dayIndex: dayIndexOf(cycle.startedAt), method: "scribe", model: STT_MODEL, ...measure },
+        select: { id: true },
+      });
+      voiceId = row.id;
+    } catch {
+      console.warn("[voice] save failed");
+    }
+  }
+  return NextResponse.json({ text: result.text, voiceId, voice: measure ? "ok" : "fewWords" });
 }

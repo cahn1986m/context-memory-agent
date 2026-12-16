@@ -9,7 +9,7 @@ export type ClinicalInput = {
   focus: { dayIndex: number; avgReactionMs: number; variabilityMs: number; falseStarts: number }[];
   /** فحوص كلام المريض: صف لكل جملة، وأنواع العلامات التي وُجدت فيها (فارغة = بلا علامة). اختياري */
   speech?: { dayIndex: number; kinds: string[] }[];
-  /** قياس الصوت لكل تسجيل (Gemini يسمع التسجيل): مدة الكلام والكلمات والوقفات والتردد. اختياري */
+  /** قياس الصوت لكل تسجيل (من توقيت كلمات ElevenLabs، أو Gemini قبل 16 ديسمبر): مدة الكلام والكلمات والوقفات والتردد. اختياري */
   voice?: VoiceInput[];
 };
 

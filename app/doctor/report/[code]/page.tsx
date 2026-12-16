@@ -95,7 +95,8 @@ type VoiceRow = {
 async function loadVoice(cycleId: string): Promise<VoiceRow[] | null> {
   try {
     return await prisma.voiceCheck.findMany({
-      where: { cycleId },
+      // القياس المعلّق (تفريغ بلا ملاحظة محفوظة) لا يدخل التقرير
+      where: { cycleId, entryId: { not: null } },
       orderBy: { createdAt: "asc" },
       select: {
         dayIndex: true,

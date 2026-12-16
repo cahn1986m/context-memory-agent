@@ -9,11 +9,9 @@ import { understandWithClaude, AI_MODEL, type AiResult } from "@/lib/ai";
 import { claudeCost } from "@/lib/pricing";
 import { recordUsage } from "@/lib/usage";
 import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
-import { measureVoice } from "@/lib/voice";
 import { deleteAfterMeasure } from "@/lib/audioRetention";
-import { deleteClip, purgeExpiredClips } from "@/lib/audioPurge";
+import { purgeExpiredClips } from "@/lib/audioPurge";
 
-// 60 ثانية: قياس الصوت بـ Gemini يجري بعد الرد على المريض، فلا يزيد انتظاره
 export const maxDuration = 60;
 
 // إدخال واحد ذكي: يقبل جملة (نص أو صوت) ويصنّفها إلى حركات مالية و/أو مهام و/أو ملاحظات.
@@ -89,13 +87,19 @@ export async function POST(req: NextRequest) {
   let raw: string | null = null;
   let source: "voice" | "text" = "text";
   let audio: File | null = null;
+  // قياس الصوت المحسوب وقت التفريغ (من توقيت كلمات ElevenLabs)، أو "fewWords" إن كان الكلام أقصر من أن يُقاس
+  let voiceId: string | null = null;
+  let voiceShort = false;
   if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
     const form = await req.formData();
     text = String(form.get("text") ?? "").trim();
-    // النص الخام من Groq كما خرج من التفريغ، قبل تنقيح Claude (يُعاد للعرض فقط ولا يُخزَّن)
+    // النص الخام من ElevenLabs كما خرج من التفريغ، قبل تنقيح Claude (يُعاد للعرض فقط ولا يُخزَّن)
     const rawField = String(form.get("raw") ?? "").trim();
     raw = rawField ? rawField.slice(0, 2000) : null;
     source = form.get("source") === "voice" ? "voice" : "text";
+    const vid = String(form.get("voiceId") ?? "").trim();
+    voiceId = /^[a-z0-9]{10,40}$/i.test(vid) ? vid : null;
+    voiceShort = form.get("voice") === "fewWords";
     const f = form.get("audio");
     if (f instanceof File && f.size > 0) audio = f;
   } else {
@@ -204,45 +208,32 @@ export async function POST(req: NextRequest) {
   }
 
   if (audio && entryIds[0]) {
-    const mime = (audio.type || "audio/webm").split(";")[0];
-    const bytes = Buffer.from(await audio.arrayBuffer());
-    await prisma.$transaction([
-      prisma.audioClip.create({ data: { entryId: entryIds[0], mime, data: bytes } }),
-      prisma.entry.update({ where: { id: entryIds[0] }, data: { audioMime: mime } }),
-    ]);
-    // قياس الوقفات والتردد وسرعة الكلام: Gemini يسمع التسجيل نفسه بعد الرد على المريض.
-    // الكلمات تُعدّ من النص الخام كما قاله. أي فشل (حد الخطة المجانية مثلاً) لا يمس الملاحظة
-    // بعد القياس يُحذف التسجيل نفسه ويبقى النص والأرقام. إن فشل القياس يبقى حتى ينجح زر إعادة القياس أو تمر 24 ساعة
+    // قياس الصوت جرى وقت التفريغ من توقيت الكلمات: هنا يُربط بالملاحظة فقط (لنفس المستخدم، وقياس غير مربوط بعد).
+    // بعد الربط لا يُخزَّن التسجيل نفسه أبداً: يبقى النص والأرقام. بلا قياس يُخزَّن مؤقتاً حتى يقيسه
+    // زر إعادة القياس أو تمر 24 ساعة
     const entryId = entryIds[0];
-    const clipAt = new Date();
-    after(async () => {
-      let measured = false;
-      let problem: string | null = null;
+    let measured = false;
+    if (voiceId) {
       try {
-        const v = await measureVoice(bytes, mime, markerText);
-        if (v.usage && v.model) {
-          await recordUsage({
-            provider: "google",
-            model: v.model,
-            kind: "voice",
-            inputTokens: v.usage.inputTokens,
-            outputTokens: v.usage.outputTokens,
-            costUsd: 0, // الخطة المجانية
-          });
-        }
-        if (!v.measure) console.warn("[voice] not measured", v.problem);
-        problem = v.problem;
-        if (v.measure) {
-          await prisma.voiceCheck.create({
-            data: { cycleId: cycle.id, entryId, dayIndex: day, method: "gemini", model: v.model, ...v.measure },
-          });
-          measured = true;
-        }
+        const linked = await prisma.voiceCheck.updateMany({
+          where: { id: voiceId, cycleId: cycle.id, entryId: null, method: "scribe" },
+          data: { entryId, dayIndex: day },
+        });
+        measured = linked.count === 1;
       } catch {
-        console.warn("[voice] save failed");
+        console.warn("[voice] link failed");
       }
+    }
+    if (!deleteAfterMeasure(measured, voiceShort ? "fewWords" : null)) {
+      const mime = (audio.type || "audio/webm").split(";")[0];
+      const bytes = Buffer.from(await audio.arrayBuffer());
+      await prisma.$transaction([
+        prisma.audioClip.create({ data: { entryId, mime, data: bytes } }),
+        prisma.entry.update({ where: { id: entryId }, data: { audioMime: mime } }),
+      ]);
+    }
+    after(async () => {
       try {
-        if (deleteAfterMeasure(measured, problem)) await deleteClip(entryId, clipAt);
         await purgeExpiredClips();
       } catch {
         console.warn("[audio] delete failed");

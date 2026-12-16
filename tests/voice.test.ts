@@ -1,7 +1,7 @@
-// قياس الصوت: قراءة رد Gemini بأمان، وأرقام صوت الديمو الثابتة تحكي تغيّراً معتدلاً
+// قياس الصوت: الأرقام من توقيت كلمات ElevenLabs، وأرقام صوت الديمو الثابتة تحكي تغيّراً معتدلاً
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGemini, countWords } from "../lib/voice.ts";
+import { measureFromWords, countWords, isFiller, type SttWord } from "../lib/voice.ts";
 import {
   generateDemoData, addDemoVoice, seededRandom, DEMO_SEED, DEMO_CUT_SEED, DEMO_VOICE_SEED, type SimData,
 } from "../lib/simulateData.ts";
@@ -21,31 +21,65 @@ test("countWords counts English and Arabic words", () => {
   assert.equal(countWords("رحت عالسوق اليوم"), 3);
 });
 
-test("parseGemini reads pauses and keeps only gaps of 1 s or more", () => {
-  const m = parseGemini(
-    '{"usable":true,"speech_seconds":6.2,"pauses":[1.4,0.6,2.1],"filled_pauses":2,"restarts":1,"note":"Slow start"}',
-    12,
-    7,
+/** يبني كلمات بتوقيت: كل عنصر [نص، بداية، نهاية] */
+const W = (xs: [string, number, number][]): SttWord[] => {
+  const out: SttWord[] = [];
+  xs.forEach(([text, start, end], i) => {
+    if (i > 0) out.push({ text: " ", start: xs[i - 1][2], end: start, type: "spacing" });
+    out.push({ text, start, end, type: "word" });
+  });
+  return out;
+};
+
+test("word timings: pauses of 1 s or more, fillers left out of the word count", () => {
+  const m = measureFromWords(
+    W([
+      ["I", 0.2, 0.4],
+      ["went", 0.5, 0.8],
+      ["um", 2.0, 2.3], // وقفة 1.2 ث قبلها
+      ["to", 2.4, 2.5],
+      ["the", 4.6, 4.8], // وقفة 2.1 ث
+      ["shop", 4.9, 5.4],
+    ]),
   );
   assert.ok(m);
+  assert.equal(m.words, 5);
+  assert.equal(m.fillers, 1);
   assert.equal(m.pauses, 2);
   assert.equal(m.longestPauseSec, 2.1);
-  assert.equal(m.pauseSec, 3.5);
-  assert.equal(m.fillers, 2);
-  assert.equal(m.seconds, 6.2);
-  assert.equal(m.note, "Slow start");
+  assert.equal(m.pauseSec, 3.3);
+  assert.equal(m.seconds, 5.2);
+  assert.equal(m.note, null);
 });
 
-test("parseGemini rejects unusable or broken answers", () => {
-  assert.equal(parseGemini('{"usable":false}', 10, 5), null);
-  assert.equal(parseGemini("not json", 10, 5), null);
-  // كلمتين بس: قصير كتير
-  assert.equal(parseGemini('{"usable":true,"speech_seconds":3,"pauses":[]}', 2, 3), null);
-  // مدة الكلام أطول من الملف: تُقص لمدة الملف
-  const m = parseGemini('{"usable":true,"speech_seconds":90,"pauses":[]}', 10, 4);
-  assert.equal(m?.seconds, 4);
-  // بلا مدة كلام: تُؤخذ مدة الملف
-  assert.equal(parseGemini('```json\n{"usable":true,"pauses":[]}\n```', 10, 5)?.seconds, 5);
+test("word timings: restarts count a repeated word or a repeated pair", () => {
+  const m = measureFromWords(
+    W([
+      ["I", 0, 0.2], ["went", 0.3, 0.5], ["to", 0.6, 0.7], ["the,", 0.8, 0.9], ["to", 1.0, 1.1], ["the", 1.2, 1.3],
+      ["shop", 1.4, 1.8], ["shop", 1.9, 2.3], ["today", 2.4, 2.9],
+    ]),
+  );
+  assert.equal(m?.restarts, 2);
+});
+
+test("word timings: too short or empty answers give no measure", () => {
+  assert.equal(measureFromWords(null), null);
+  assert.equal(measureFromWords([]), null);
+  assert.equal(measureFromWords(W([["um", 0, 0.5], ["yes", 0.6, 1], ["ok", 1.2, 2]])), null);
+  assert.equal(measureFromWords(W([["one", 0, 0.3], ["two", 0.4, 0.6], ["three", 0.7, 1.0]])), null);
+  // audio events and broken timings are ignored
+  const m = measureFromWords([
+    { text: "(laughs)", start: 0, end: 1, type: "audio_event" },
+    ...W([["رحت", 1, 1.4], ["عالسوق", 1.5, 2.1], ["اليوم", 2.2, 2.8], ["الصبح", 2.9, 3.5]]),
+    { text: "x", start: NaN, end: 4, type: "word" },
+  ]);
+  assert.equal(m?.words, 4);
+  assert.equal(m?.seconds, 2.5);
+});
+
+test("fillers: English and drawn-out Arabic sounds, but not the Arabic 'yes'", () => {
+  for (const f of ["um", "Umm,", "uh", "erm", "hmm", "إممم", "اممم", "آآآ", "أأأ"]) assert.ok(isFiller(f), f);
+  for (const w of ["آه", "اه", "ام", "مع", "the", "a", "I", "am"]) assert.ok(!isFiller(w), w);
 });
 
 test("fixed demo voice: same numbers every press, moderate slowdown, all three voice indicators worse", () => {

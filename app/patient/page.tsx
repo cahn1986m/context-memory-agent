@@ -53,7 +53,7 @@ async function transcribeAudio(
   blob: Blob,
   mime: string,
   lang: Lang,
-): Promise<{ text: string | null; error: string | null }> {
+): Promise<{ text: string | null; error: string | null; voiceId: string | null; voice: string | null }> {
   const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "webm";
   const form = new FormData();
   form.append("audio", new File([blob], `note.${ext}`, { type: mime }));
@@ -61,10 +61,12 @@ async function transcribeAudio(
   try {
     const res = await fetch("/api/transcribe", { method: "POST", body: form });
     const d = await res.json().catch(() => ({}));
-    if (typeof d.text === "string" && d.text.trim()) return { text: d.text.trim(), error: null };
-    return { text: null, error: typeof d.error === "string" ? d.error : "errTranscribeFailed" };
+    const voiceId = typeof d.voiceId === "string" ? d.voiceId : null;
+    const voice = typeof d.voice === "string" ? d.voice : null;
+    if (typeof d.text === "string" && d.text.trim()) return { text: d.text.trim(), error: null, voiceId, voice };
+    return { text: null, error: typeof d.error === "string" ? d.error : "errTranscribeFailed", voiceId: null, voice: null };
   } catch {
-    return { text: null, error: "errTranscribeFailed" };
+    return { text: null, error: "errTranscribeFailed", voiceId: null, voice: null };
   }
 }
 
@@ -644,7 +646,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   const { lang, tt } = useT();
   const [text, setText] = useState("");
   const [source, setSource] = useState<"text" | "voice">("text");
-  const [audio, setAudio] = useState<{ blob: Blob; mime: string } | null>(null);
+  const [audio, setAudio] = useState<{ blob: Blob; mime: string; voiceId?: string | null; voice?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const textRef = useRef("");
@@ -665,7 +667,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
     setMsg(null);
     setTranscribing(true);
     try {
-      const { text: transcript, error } = await transcribeAudio(blob, mime, lang);
+      const { text: transcript, error, voiceId, voice } = await transcribeAudio(blob, mime, lang);
       if (!transcript) {
         setAudio(null);
         setMsg({ ok: false, text: errText(lang, error, "transcribeFailed") });
@@ -674,8 +676,8 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
       const merged = [baseRef.current.trim(), transcript].filter(Boolean).join(" ");
       setText(merged);
       setSource("voice");
-      setAudio({ blob, mime });
-      await send(merged, "voice", { blob, mime }, "stt", transcript);
+      setAudio({ blob, mime, voiceId, voice });
+      await send(merged, "voice", { blob, mime, voiceId, voice }, "stt", transcript);
     } catch {
       setAudio(null);
       setMsg({ ok: false, text: tt("transcribeFailed") });
@@ -688,7 +690,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
   async function send(
     value: string,
     src: "text" | "voice",
-    rec: { blob: Blob; mime: string } | null,
+    rec: { blob: Blob; mime: string; voiceId?: string | null; voice?: string | null } | null,
     via: ResultVia,
     raw: string | null = null,
   ) {
@@ -701,6 +703,8 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         form.append("text", value);
         form.append("source", src);
         if (raw) form.append("raw", raw);
+        if (rec.voiceId) form.append("voiceId", rec.voiceId);
+        if (rec.voice) form.append("voice", rec.voice);
         const ext = rec.mime.includes("ogg") ? "ogg" : rec.mime.includes("mp4") ? "m4a" : "webm";
         form.append("audio", new File([rec.blob], `note.${ext}`, { type: rec.mime }));
         res = await fetch("/api/patient/capture", { method: "POST", body: form });
