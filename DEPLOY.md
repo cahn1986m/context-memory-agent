@@ -105,11 +105,6 @@ Voice is measured from the word timings ElevenLabs returns with the transcriptio
 
 The site installs as a phone app (Chrome on Android: menu ⋮, then "Add to Home screen" or "Install app"; the user screen also shows an install button). It opens at `/patient` without the browser bar and stays signed in for 31 days.
 
-Notifications need two server variables, made once with `npx web-push generate-vapid-keys`:
+Notifications need a key pair. If `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are not set, the app makes a pair once and keeps it in the `AppSetting` table, so no setup step is needed. Don't change the keys later: phones that already allowed notifications would stop getting them. The cron `/api/cron/notify` runs every minute (`vercel.json`, needs a paid Vercel plan). It sends task reminders at the time the user said ("remind me at 9", Dubai time) and "record your note" at 10:00, 15:00 and 20:00 Dubai time, skipped if the user recorded in the last 2 hours. Each user can turn the 3-a-day reminder off. If `CRON_SECRET` is set, the cron checks it.
 
-- `VAPID_PUBLIC_KEY`
-- `VAPID_PRIVATE_KEY`
-
-Without them the notification card stays hidden and nothing is sent. The cron `/api/cron/notify` runs every minute (`vercel.json`, needs a paid Vercel plan). It sends task reminders at the time the user said ("remind me at 9", Dubai time) and "record your note" at 10:00, 15:00 and 20:00 Dubai time, skipped if the user recorded in the last 2 hours. Each user can turn the 3-a-day reminder off. If `CRON_SECRET` is set, the cron checks it.
-
-Database: run `npx prisma db push` once (adds `PushSub`, `Cycle.nudgesOn`, `Cycle.lastNudgeAt`, `Cycle.pilotLabel`, `Entry.remindAt`, `Entry.remindedAt`).
+Database: run `npx prisma db push` once (adds `PushSub`, `AppSetting`, `Cycle.nudgesOn`, `Cycle.lastNudgeAt`, `Cycle.pilotLabel`, `Entry.remindAt`, `Entry.remindedAt`).

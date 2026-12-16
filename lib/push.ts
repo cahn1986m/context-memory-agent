@@ -1,20 +1,39 @@
-// إشعارات الهاتف (Web Push). المفاتيح من متغيرات الخادم VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY.
+// إشعارات الهاتف (Web Push). المفاتيح من VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY، أو يصنعها التطبيق ويحفظها.
 // الرسالة مشفّرة بين الخادم والهاتف: خدمة الإشعارات (Google على أندرويد) لا تقرأ محتواها.
 import webpush from "web-push";
 import { prisma } from "./db";
 
-export function vapidPublicKey(): string | null {
-  return process.env.VAPID_PUBLIC_KEY?.trim() || null;
+type Vapid = { publicKey: string; privateKey: string };
+let cached: Vapid | null = null;
+
+/**
+ * مفاتيح الإشعارات: من متغيرات الخادم إن وُجدت، وإلا يصنعها التطبيق مرة واحدة ويحفظها في قاعدة البيانات
+ * (جدول AppSetting) فلا يحتاج صاحب الموقع أي خطوة. تغييرها يُبطل اشتراكات الهواتف الحالية، فلا تُغيَّر.
+ */
+async function vapid(): Promise<Vapid> {
+  if (cached) return cached;
+  const pub = process.env.VAPID_PUBLIC_KEY?.trim();
+  const priv = process.env.VAPID_PRIVATE_KEY?.trim();
+  if (pub && priv) return (cached = { publicKey: pub, privateKey: priv });
+  const row = await prisma.appSetting.findUnique({ where: { key: "vapid" } });
+  if (row) return (cached = JSON.parse(row.value) as Vapid);
+  const made = webpush.generateVAPIDKeys();
+  // إن صنع طلبان المفاتيح بنفس اللحظة، يبقى الأول ويقرأ الثاني ما حُفظ
+  await prisma.appSetting.createMany({ data: [{ key: "vapid", value: JSON.stringify(made) }], skipDuplicates: true });
+  const saved = await prisma.appSetting.findUnique({ where: { key: "vapid" } });
+  return (cached = saved ? (JSON.parse(saved.value) as Vapid) : made);
 }
 
-let ready: boolean | null = null;
-function setup(): boolean {
-  if (ready !== null) return ready;
-  const pub = vapidPublicKey();
-  const priv = process.env.VAPID_PRIVATE_KEY?.trim();
-  if (!pub || !priv) return (ready = false);
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT?.trim() || "https://context-memory-agent.vercel.app", pub, priv);
-  return (ready = true);
+export async function vapidPublicKey(): Promise<string> {
+  return (await vapid()).publicKey;
+}
+
+let ready = false;
+async function setup(): Promise<void> {
+  if (ready) return;
+  const k = await vapid();
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT?.trim() || "https://context-memory-agent.vercel.app", k.publicKey, k.privateKey);
+  ready = true;
 }
 
 export type PushMessage = { title: string; body: string; url?: string; tag?: string };
@@ -22,7 +41,7 @@ export type PushMessage = { title: string; body: string; url?: string; tag?: str
 /** يرسل إشعاراً لكل أجهزة المستخدم. يحذف اشتراك الجهاز الذي لم يعد موجوداً. يعيد عدد الأجهزة التي وصلها.
  *  msg دالة إن اختلف النص بحسب لغة الجهاز */
 export async function pushToCycle(cycleId: string, m: PushMessage | ((lang: string) => PushMessage)): Promise<number> {
-  if (!setup()) return 0;
+  await setup();
   const subs = await prisma.pushSub.findMany({ where: { cycleId } });
   let sent = 0;
   for (const s of subs) {

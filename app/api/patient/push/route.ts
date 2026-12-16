@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const cycle = await cycleFromRequest(req);
   if (!cycle) return NextResponse.json({ error: "errNotRegistered" }, { status: 401 });
   const devices = await prisma.pushSub.count({ where: { cycleId: cycle.id } });
-  return NextResponse.json({ key: vapidPublicKey(), devices, nudgesOn: cycle.nudgesOn });
+  return NextResponse.json({ key: await vapidPublicKey(), devices, nudgesOn: cycle.nudgesOn });
 }
 
 const clip = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");

@@ -201,3 +201,10 @@ model Transaction {
   note      String?
   createdAt DateTime @default(now())
 }
+
+// إعدادات التطبيق التي يصنعها بنفسه مرة واحدة (مثل مفاتيح إشعارات الهاتف إن لم تُضبط في الخادم)
+model AppSetting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+}
