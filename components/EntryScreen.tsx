@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { LangToggle } from "@/components/LangToggle";
 import { isStandalone } from "@/components/AppSetup";
 import { useLang } from "@/lib/useLang";
@@ -36,6 +36,39 @@ function EntryInner({ judge }: { judge: boolean }) {
   const [appMode, setAppMode] = useState(false);
   useEffect(() => setAppMode(isStandalone()), []);
   const showJudge = judge && !appMode;
+
+  // رابط شخصي فيه الكود (?code=CM-...): نعبّي الكود وننتقل لخطوة الرقم السري مباشرة،
+  // لأن نسخ الكود من واتساب صعب على الهاتف
+  const params = useSearchParams();
+  useEffect(() => {
+    const fromLink = (params.get("code") ?? "").trim().toUpperCase();
+    if (!/^CM-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(fromLink)) return;
+    setCode(fromLink);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const res = await fetch("/api/patient/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: fromLink }),
+      }).catch(() => null);
+      if (cancelled) return;
+      setLoading(false);
+      const data = res ? await res.json().catch(() => ({})) : {};
+      if (res?.ok && (data.step === "setPin" || data.step === "pin")) {
+        setStep(data.step);
+        setResetAt(data.resetAt ?? null);
+      } else if (res?.ok) {
+        router.push(`/patient?lang=${lang}`);
+      } else {
+        setError(errText(lang, data.error, "signInFailed"));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
