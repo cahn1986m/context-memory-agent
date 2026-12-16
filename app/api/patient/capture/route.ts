@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
   const now = new Date();
   for (const e of plan.entries) {
     // وقت تذكير المهمة إن ذكره المستخدم ("ذكّرني الساعة 9"): يصل إشعاراً على الهاتف بوقته
-    const at = e.kind === "task" ? parseRemindAt(e.timing, now) ?? parseRemindAt(e.text, now) : null;
+    const at = e.kind === "task" ? parseRemindAt(e.text, now) ?? parseRemindAt(e.timing, now) : null;
     const remindAt = at && at.getTime() > now.getTime() ? at : null;
     const row = await prisma.entry.create({
       data: {
