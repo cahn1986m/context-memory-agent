@@ -68,5 +68,32 @@ test("reminder time said back to the user", () => {
   assert.equal(formatRemind(new Date("2026-12-17T08:00:00Z"), NIGHT, "ar"), "بكرا الساعة 12:00 الظهر");
   assert.equal(formatRemind(new Date("2026-12-16T17:30:00Z"), NOW, "ar"), "اليوم الساعة 9:30 المسا");
   assert.equal(formatRemind(new Date("2026-12-17T05:00:00Z"), NOW, "en"), "tomorrow at 9:00 am");
-  assert.equal(formatRemind(new Date("2026-12-19T12:00:00Z"), NOW, "ar"), "يوم 19/12 الساعة 4:00 العصر");
+  assert.equal(formatRemind(new Date("2026-12-19T12:00:00Z"), NOW, "ar"), "يوم 19/12 الساعة 4:00 بعد العصر");
+});
+
+test("bare 3 o'clock means the afternoon, never 3 at night", () => {
+  const LATE = new Date("2026-12-17T18:00:00Z"); // 10 بالليل
+  assert.equal(uae(parseRemindAt("روح عالدكتور الساعة 3", LATE)), "12-18T15:00");
+  assert.equal(uae(parseRemindAt("الساعة 3", NOW)), "12-16T15:00");
+  assert.equal(uae(parseRemindAt("موعد الساعة تلاتة", NOW)), "12-16T15:00");
+  assert.equal(uae(parseRemindAt("الساعة 3 بالليل", NOW)), "12-17T03:00"); // قالها صراحة
+  assert.equal(uae(parseRemindAt("الساعة 6 الصبح", NOW)), "12-17T06:00");
+});
+
+test("day-part words without the word 'hour'", () => {
+  assert.equal(uae(parseRemindAt("روح عالدكتور 3 العصر", NOW)), "12-16T15:00");
+  assert.equal(uae(parseRemindAt("روح عالدكتور تلاتة العصر", NOW)), "12-16T15:00");
+  assert.equal(uae(parseRemindAt("الساعة 5 بعد الظهر", NOW)), "12-16T17:00");
+  assert.equal(uae(parseRemindAt("الساعة 3 بعد الضهر", NOW)), "12-16T15:00");
+  assert.equal(uae(parseRemindAt("بكرا تسعة الصبح", NOW)), "12-17T09:00");
+});
+
+test("day-part word follows the hour", () => {
+  const at = (h: number) => formatRemind(new Date(Date.UTC(2026, 11, 16, h - 4 < 0 ? h + 20 : h - 4)), new Date("2026-12-16T02:00:00Z"), "ar");
+  assert.match(at(7), /الصبح$/);
+  assert.match(at(12), / الظهر$/);
+  assert.match(at(13), /بعد الظهر$/);
+  assert.match(at(15), /3:00 بعد العصر$/);
+  assert.match(at(19), /المسا$/);
+  assert.match(at(23), /بالليل$/);
 });

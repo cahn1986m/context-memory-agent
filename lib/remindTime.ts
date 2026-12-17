@@ -51,9 +51,9 @@ function twoWordHour(a: string, b: string): number | null {
   return null;
 }
 
-const PM = /\b(pm|p\.m\.?|evening|afternoon|tonight|night)\b|مساء|مساءً|المسا|بالمسا|العصر|عصرا|عصراً|بالليل|الليل|الليلة|الليله|المغرب/i;
+const PM = /\b(pm|p\.m\.?|evening|afternoon|tonight|night)\b|مساء|مساءً|المسا|بالمسا|العصر|عصرا|عصراً|بالليل|الليل|الليلة|الليله|المغرب|بعد\s*(?:ال)?(?:ظهر|ضهر)/i;
 const AM = /\b(am|a\.m\.?|morning)\b|صباحا|صباحاً|الصبح|الصباح|بالصبح|الفجر/i;
-const NOON = /الظهر|ظهرا|ظهراً|\bnoon\b/i;
+const NOON = /الظهر|ظهرا|ظهراً|الضهر|ضهرا|ضهراً|\bnoon\b/i;
 const TODAY = /\btoday\b|\btonight\b|اليوم|الليلة|الليله|هلأ|هلق/i;
 const TOMORROW = /\btomorrow\b|بكرا|بكرة|بكره|غدا|غداً|بكير بكرا/i;
 
@@ -63,7 +63,9 @@ function findClock(s: string): { h: number; m: number } | null {
   let m =
     s.match(/(?:الساعة|الساعه|ساعة|ساعه|عالساعة|عالساعه|\bat|@)\s*(\d{1,2})(?:[:.](\d{2}))?/i) ??
     s.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(?:am|pm|a\.m|p\.m|o'?clock)\b/i) ??
-    s.match(/\b(\d{1,2})[:](\d{2})\b/);
+    s.match(/\b(\d{1,2})[:](\d{2})\b/) ??
+    // "3 العصر" و"9 الصبح" و"5 بعد الظهر" بلا كلمة الساعة
+    s.match(/(?<!\d)(\d{1,2})(?:[:.](\d{2}))?\s*(?=(?:بعد\s*)?(?:الصبح|بالصبح|الصباح|صباحا|صباحاً|الظهر|الضهر|ظهرا|ظهراً|العصر|عصرا|عصراً|المسا|بالمسا|مساء|مساءً|بالليل|الليل|المغرب|الفجر))/);
   if (m) {
     const h = Number(m[1]);
     const mm = m[2] ? Number(m[2]) : 0;
@@ -73,6 +75,13 @@ function findClock(s: string): { h: number; m: number } | null {
   m = s.match(/(?:الساعة|الساعه|ساعة|ساعه|عالساعة|عالساعه|\bat)\s+([\p{L}\u064B-\u0652]+)(?:\s+([\p{L}\u064B-\u0652]+))?/iu);
   if (m) {
     const h = (m[2] ? twoWordHour(m[1], m[2]) : null) ?? hourWord(m[1]);
+    if (h !== null) return addFraction(s, { h, m: 0 }, true);
+  }
+  // "تلاتة العصر" و"تسعة الصبح" و"خمسة بعد الظهر" بلا كلمة الساعة
+  const PARTS = "(?:بعد\\s*)?(?:الصبح|بالصبح|الصباح|صباحا|صباحاً|الظهر|الضهر|ظهرا|ظهراً|العصر|عصرا|عصراً|المسا|بالمسا|مساء|مساءً|بالليل|الليل|المغرب|الفجر)";
+  m = s.match(new RegExp(`([\\p{L}\\u064B-\\u0652]+)(?:\\s+([\\p{L}\\u064B-\\u0652]+))?\\s+${PARTS}`, "u"));
+  if (m) {
+    const h = (m[2] ? twoWordHour(m[1], m[2]) ?? hourWord(m[2]) : null) ?? hourWord(m[1]);
     if (h !== null) return addFraction(s, { h, m: 0 }, true);
   }
   return null;
@@ -126,8 +135,14 @@ export function parseRemindAt(
   const am = AM.test(s);
   const noon = NOON.test(s);
 
+  // "الساعة 3 بالليل" = 3 الفجر، و"12 بالليل" = نص الليل
+  const lateNight = /بالليل|(?<!\p{L})الليل(?!\p{L})|\bnight\b/iu.test(s) && (h <= 4 || h === 12);
+  let night = false;
   if (h === 24) h = 0;
-  if (pm && h < 12) h += 12;
+  if (lateNight) {
+    if (h === 12) h = 0;
+    night = true;
+  } else if (pm && h < 12) h += 12;
   else if (am && h === 12) h = 0;
   else if (noon && h >= 1 && h <= 4) h += 12;
 
@@ -138,7 +153,7 @@ export function parseRemindAt(
       Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + plusDays, hour, m) - UAE_OFFSET_MS,
     );
 
-  const explicit = pm || am || noon || h > 12 || h === 0;
+  const explicit = night || pm || am || noon || h > 12 || h === 0;
   if (tomorrow) {
     // بكرا الساعة 3 بلا صبح/مسا: الأرجح بعد الظهر (قلّما يُضبط تذكير قبل 7 الصبح)
     return at(!explicit && h < 7 ? h + 12 : h, 1);
@@ -147,9 +162,24 @@ export function parseRemindAt(
     const t = at(h, 0);
     return t.getTime() > now.getTime() ? t : at(h, 1);
   }
+  // بلا صبح/مسا والساعة بين 1 و6: المقصود بعد الظهر (3 = 3 العصر)، فما حدا بيضبط تذكير الساعة 3 بالليل بلا ما يقول
+  if (h >= 1 && h <= 6) {
+    const t = at(h + 12, 0);
+    return t.getTime() > now.getTime() ? t : at(h + 12, 1);
+  }
   // بلا صبح/مسا: أقرب وقت قادم من الاثنين (9 الصبح أو 9 المسا)
   const options = [at(h % 12, 0), at((h % 12) + 12, 0), at(h % 12, 1)];
   return options.find((t) => t.getTime() > now.getTime()) ?? options[2];
+}
+
+/** كلمة وقت النهار حسب الساعة (0-23) بتوقيت الإمارات: الصبح، الظهر، بعد الظهر، بعد العصر، المسا، بالليل */
+export function arDayPart(h: number): string {
+  if (h >= 5 && h < 12) return "الصبح";
+  if (h === 12) return "الظهر";
+  if (h < 15 && h > 12) return "بعد الظهر";
+  if (h >= 15 && h < 18) return "بعد العصر";
+  if (h >= 18 && h < 22) return "المسا";
+  return "بالليل";
 }
 
 /** وقت التذكير كما يُقال للمستخدم: "بكرا الساعة 12:00 الظهر" أو "tomorrow at 12:00 pm" (بتوقيت الإمارات) */
@@ -164,7 +194,7 @@ export function formatRemind(at: Date, now: Date, lang: "ar" | "en"): string {
   const date = `${l.getUTCDate()}/${l.getUTCMonth() + 1}`;
   if (lang === "ar") {
     const day = diff === 0 ? "اليوم" : diff === 1 ? "بكرا" : `يوم ${date}`;
-    const part = h < 5 ? "بالليل" : h < 12 ? "الصبح" : h < 15 ? "الظهر" : h < 18 ? "العصر" : "المسا";
+    const part = arDayPart(h);
     return `${day} الساعة ${h12}:${mm} ${part}`;
   }
   const day = diff === 0 ? "today" : diff === 1 ? "tomorrow" : `on ${date}`;
