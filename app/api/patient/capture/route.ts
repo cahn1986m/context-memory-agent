@@ -11,14 +11,24 @@ import { recordUsage } from "@/lib/usage";
 import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
 import { deleteAfterMeasure } from "@/lib/audioRetention";
 import { purgeExpiredClips } from "@/lib/audioPurge";
-import { parseRemindAt } from "@/lib/remindTime";
+import { parseRemindAt, remindFromClock, formatRemind } from "@/lib/remindTime";
+import { buildReply } from "@/lib/reply";
+import { uaeDayStart } from "@/lib/day";
 
 export const maxDuration = 60;
 
 // إدخال واحد ذكي: يقبل جملة (نص أو صوت) ويصنّفها إلى حركات مالية و/أو مهام و/أو ملاحظات.
 // إن وُجد ANTHROPIC_API_KEY تُستخدم Claude، وإلا (أو عند أي فشل) يعمل المصنّف المحلي.
 
-type PlanEntry = { kind: "task" | "note"; text: string; task: string | null; person: string | null; timing: string | null };
+type PlanEntry = {
+  kind: "task" | "note";
+  text: string;
+  task: string | null;
+  person: string | null;
+  timing: string | null;
+  clock?: string | null;
+  day?: string | null;
+};
 type PlanTx = { kind: "expense" | "income"; amount: number; currency: string | null; category: string; note: string };
 type Plan = { entries: PlanEntry[]; transactions: PlanTx[] };
 
@@ -73,6 +83,8 @@ function planFromAi(ai: AiResult): Plan {
         task: ctx.task,
         person: it.person ?? ctx.person,
         timing: it.timing ?? ctx.timing,
+        clock: it.clock,
+        day: it.day,
       });
     }
   }
@@ -91,6 +103,9 @@ export async function POST(req: NextRequest) {
   // قياس الصوت المحسوب وقت التفريغ (من توقيت كلمات ElevenLabs)، أو "fewWords" إن كان الكلام أقصر من أن يُقاس
   let voiceId: string | null = null;
   let voiceShort = false;
+  // لغة الرد الفوري، وهل الجملة جواب "شو خطتك لبكرا؟"
+  let lang: "ar" | "en" = "en";
+  let forTomorrow = false;
   if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
     const form = await req.formData();
     text = String(form.get("text") ?? "").trim();
@@ -101,12 +116,16 @@ export async function POST(req: NextRequest) {
     const vid = String(form.get("voiceId") ?? "").trim();
     voiceId = /^[a-z0-9]{10,40}$/i.test(vid) ? vid : null;
     voiceShort = form.get("voice") === "fewWords";
+    lang = form.get("lang") === "ar" ? "ar" : "en";
+    forTomorrow = form.get("plan") === "tomorrow";
     const f = form.get("audio");
     if (f instanceof File && f.size > 0) audio = f;
   } else {
     const body = await req.json().catch(() => ({}));
     text = String(body.text ?? "").trim();
     source = body.source === "voice" ? "voice" : "text";
+    lang = body.lang === "ar" ? "ar" : "en";
+    forTomorrow = body.plan === "tomorrow";
   }
 
   if (audio && audio.size > MAX_AUDIO_BYTES) return NextResponse.json({ error: "errAudioLong" }, { status: 413 });
@@ -134,7 +153,7 @@ export async function POST(req: NextRequest) {
   // Claude أولاً (يصحح النص ويفصل العناصر)، وإلا القواعد المحلية. لا يُعرض أي خطأ من الذكاء للمستخدم.
   // فحص العلامات يجري بالتوازي فلا يزيد وقت الانتظار
   const [call, markerCall] = await Promise.all([
-    understandWithClaude(text),
+    understandWithClaude(text, { forTomorrow }),
     checkMarkers ? detectMarkers(markerText, prior) : Promise.resolve<MarkerCall | null>(null),
   ]);
   if (markerCall?.usage) {
@@ -181,10 +200,17 @@ export async function POST(req: NextRequest) {
 
   const entryIds: string[] = [];
   const now = new Date();
+  const replyTasks: { text: string; when: string | null }[] = [];
+  const opts = { defaultTomorrow: forTomorrow };
   for (const e of plan.entries) {
-    // وقت تذكير المهمة إن ذكره المستخدم ("ذكّرني الساعة 9"): يصل إشعاراً على الهاتف بوقته
-    const at = e.kind === "task" ? parseRemindAt(e.text, now) ?? parseRemindAt(e.timing, now) : null;
+    // وقت تذكير المهمة إن ذكره المستخدم ("ذكّرني الساعة 9" أو "الساعة اثني عشر الظهر"): يصل إشعاراً على الهاتف بوقته.
+    // أولاً القواعد المحلية، ثم الساعة كما فهمها Claude من الكلام
+    const at =
+      e.kind === "task"
+        ? parseRemindAt(e.text, now, opts) ?? parseRemindAt(e.timing, now, opts) ?? remindFromClock(e.clock, e.day, now, opts)
+        : null;
     const remindAt = at && at.getTime() > now.getTime() ? at : null;
+    if (e.kind === "task") replyTasks.push({ text: e.text, when: remindAt ? formatRemind(remindAt, now, lang) : null });
     const row = await prisma.entry.create({
       data: {
         cycleId: cycle.id,
@@ -295,5 +321,31 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ ok: true, created, result: { text: corrected, rawTranscript: raw, items } });
+  // الرد الفوري: شو انحفظ، ومتى التذكير، وكم صرف اليوم (بالدرهم، من بداية يوم الإمارات)
+  let todaySpendAed = 0;
+  try {
+    const spent = await prisma.transaction.aggregate({
+      where: {
+        cycleId: cycle.id,
+        kind: "expense",
+        createdAt: { gte: uaeDayStart(now) },
+        OR: [{ currency: null }, { currency: "AED" }],
+      },
+      _sum: { amount: true },
+    });
+    todaySpendAed = spent._sum.amount ?? 0;
+  } catch {
+    // الرد بلا مجموع
+  }
+  const reply = buildReply({
+    lang,
+    forTomorrow,
+    tasks: replyTasks,
+    notes: plan.entries.filter((e) => e.kind === "note").length,
+    expenses: plan.transactions.filter((t) => t.kind === "expense"),
+    incomes: plan.transactions.filter((t) => t.kind === "income"),
+    todaySpendAed,
+  });
+
+  return NextResponse.json({ ok: true, created, reply, result: { text: corrected, rawTranscript: raw, items } });
 }

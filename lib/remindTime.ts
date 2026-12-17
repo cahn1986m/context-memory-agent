@@ -7,30 +7,54 @@ const MIN = 60_000;
 
 const AR_DIGITS: Record<string, string> = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
 
-// أرقام الساعات بالكلام (عربي عامي وفصيح، وإنجليزي)
+// أرقام الساعات بالكلام (عربي عامي وفصيح، عدد وترتيب، وإنجليزي). تُقارن بعد التطبيع: بلا "ال" والهمزة ألف والتاء المربوطة هاء
 const HOUR_WORDS: [RegExp, number][] = [
-  [/^(وحدة|واحدة|واحده|وحده|one)$/, 1],
-  [/^(تنتين|ثنتين|اتنين|اثنين|ثنين|two)$/, 2],
-  [/^(تلاتة|ثلاثة|تلاته|ثلاثه|three)$/, 3],
-  [/^(اربعة|أربعة|اربعه|أربعه|four)$/, 4],
-  [/^(خمسة|خمسه|five)$/, 5],
-  [/^(ستة|سته|six)$/, 6],
-  [/^(سبعة|سبعه|seven)$/, 7],
-  [/^(تمانية|ثمانية|تمانيه|ثمانيه|ثمان|eight)$/, 8],
-  [/^(تسعة|تسعه|nine)$/, 9],
-  [/^(عشرة|عشره|ten)$/, 10],
-  [/^(حداش|احداش|إحداش|حدعش|احدعش|eleven)$/, 11],
+  [/^(وحده|واحده|one)$/, 1],
+  [/^(تنتين|ثنتين|اتنين|اثنين|ثنين|ثانيه|two)$/, 2],
+  [/^(تلاته|ثلاثه|ثالثه|تالته|three)$/, 3],
+  [/^(اربعه|رابعه|four)$/, 4],
+  [/^(خمسه|خامسه|five)$/, 5],
+  [/^(سته|سادسه|six)$/, 6],
+  [/^(سبعه|سابعه|seven)$/, 7],
+  [/^(تمانيه|ثمانيه|ثمان|تمنيه|ثامنه|تامنه|eight)$/, 8],
+  [/^(تسعه|تاسعه|nine)$/, 9],
+  [/^(عشره|عاشره|ten)$/, 10],
+  [/^(حداش|احداش|حدعش|احدعش|eleven)$/, 11],
   [/^(طناش|اطناش|اتناش|اطنعش|اتنعش|twelve)$/, 12],
 ];
+// "إحدى عشرة" و"الحادية عشرة"، "اثنا عشر" و"اثني عشر" و"الثانية عشرة"
+const TWO_WORD_HOURS: [RegExp, number][] = [
+  [/^(احدي|احدا|احد|حاديه|حادي)\s+عشر(ه)?$/, 11],
+  [/^(اثنا|اثني|اتنا|اتني|اثنتا|اثنتي|ثنتا|ثنتي|ثانيه|ثاني)\s+عشر(ه)?$/, 12],
+];
+
+/** تطبيع كلمة عربية للمقارنة: الهمزات ألف، ى ياء، ة هاء، بلا تشكيل ولا "ال" في البداية */
+function normWord(w: string): string {
+  return w
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/^(وال|بال|ال)(?=\p{L}{2,})/u, "");
+}
 
 function hourWord(w: string): number | null {
-  for (const [re, n] of HOUR_WORDS) if (re.test(w)) return n;
+  const n = normWord(w);
+  for (const [re, h] of HOUR_WORDS) if (re.test(n)) return h;
+  return null;
+}
+
+function twoWordHour(a: string, b: string): number | null {
+  const n = `${normWord(a)} ${normWord(b)}`;
+  for (const [re, h] of TWO_WORD_HOURS) if (re.test(n)) return h;
   return null;
 }
 
 const PM = /\b(pm|p\.m\.?|evening|afternoon|tonight|night)\b|مساء|مساءً|المسا|بالمسا|العصر|عصرا|عصراً|بالليل|الليل|الليلة|الليله|المغرب/i;
 const AM = /\b(am|a\.m\.?|morning)\b|صباحا|صباحاً|الصبح|الصباح|بالصبح|الفجر/i;
 const NOON = /الظهر|ظهرا|ظهراً|\bnoon\b/i;
+const TODAY = /\btoday\b|\btonight\b|اليوم|الليلة|الليله|هلأ|هلق/i;
 const TOMORROW = /\btomorrow\b|بكرا|بكرة|بكره|غدا|غداً|بكير بكرا/i;
 
 /** وقت ذُكر بالساعة: {h, m} أو null */
@@ -45,10 +69,10 @@ function findClock(s: string): { h: number; m: number } | null {
     const mm = m[2] ? Number(m[2]) : 0;
     if (h <= 24 && mm < 60) return addFraction(s, { h, m: mm }, !m[2]);
   }
-  // الساعة تسعة / at nine
-  m = s.match(/(?:الساعة|الساعه|ساعة|ساعه|عالساعة|عالساعه|\bat)\s+([\p{L}]+)/iu);
+  // الساعة تسعة / الساعة اثني عشر / الساعة الثانية عشرة / at nine
+  m = s.match(/(?:الساعة|الساعه|ساعة|ساعه|عالساعة|عالساعه|\bat)\s+([\p{L}\u064B-\u0652]+)(?:\s+([\p{L}\u064B-\u0652]+))?/iu);
   if (m) {
-    const h = hourWord(m[1].toLowerCase());
+    const h = (m[2] ? twoWordHour(m[1], m[2]) : null) ?? hourWord(m[1]);
     if (h !== null) return addFraction(s, { h, m: 0 }, true);
   }
   return null;
@@ -81,7 +105,12 @@ function findRelative(s: string): number | null {
 }
 
 /** وقت التذكير (UTC) من نص بالعربي أو الإنجليزي، أو null */
-export function parseRemindAt(text: string | null | undefined, now: Date = new Date()): Date | null {
+/** defaultTomorrow: الجملة جواب "شو خطتك لبكرا؟"، فالوقت لبكرا إلا إن قال "اليوم" أو "الليلة" */
+export function parseRemindAt(
+  text: string | null | undefined,
+  now: Date = new Date(),
+  opts: { defaultTomorrow?: boolean } = {},
+): Date | null {
   if (!text) return null;
   const s = text.replace(/[٠-٩]/g, (d) => AR_DIGITS[d] ?? d);
 
@@ -92,7 +121,7 @@ export function parseRemindAt(text: string | null | undefined, now: Date = new D
   if (!clock) return null;
   let { h } = clock;
   const { m } = clock;
-  const tomorrow = TOMORROW.test(s);
+  const tomorrow = TOMORROW.test(s) || (!!opts.defaultTomorrow && !TODAY.test(s));
   const pm = PM.test(s);
   const am = AM.test(s);
   const noon = NOON.test(s);
@@ -121,4 +150,46 @@ export function parseRemindAt(text: string | null | undefined, now: Date = new D
   // بلا صبح/مسا: أقرب وقت قادم من الاثنين (9 الصبح أو 9 المسا)
   const options = [at(h % 12, 0), at((h % 12) + 12, 0), at(h % 12, 1)];
   return options.find((t) => t.getTime() > now.getTime()) ?? options[2];
+}
+
+/** وقت التذكير كما يُقال للمستخدم: "بكرا الساعة 12:00 الظهر" أو "tomorrow at 12:00 pm" (بتوقيت الإمارات) */
+export function formatRemind(at: Date, now: Date, lang: "ar" | "en"): string {
+  const l = new Date(at.getTime() + UAE_OFFSET_MS);
+  const n = new Date(now.getTime() + UAE_OFFSET_MS);
+  const dayOf = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const diff = Math.round((dayOf(l) - dayOf(n)) / 86_400_000);
+  const h = l.getUTCHours();
+  const mm = String(l.getUTCMinutes()).padStart(2, "0");
+  const h12 = h % 12 || 12;
+  const date = `${l.getUTCDate()}/${l.getUTCMonth() + 1}`;
+  if (lang === "ar") {
+    const day = diff === 0 ? "اليوم" : diff === 1 ? "بكرا" : `يوم ${date}`;
+    const part = h < 5 ? "بالليل" : h < 12 ? "الصبح" : h < 15 ? "الظهر" : h < 18 ? "العصر" : "المسا";
+    return `${day} الساعة ${h12}:${mm} ${part}`;
+  }
+  const day = diff === 0 ? "today" : diff === 1 ? "tomorrow" : `on ${date}`;
+  return `${day} at ${h12}:${mm} ${h < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * وقت التذكير من ساعة 24 ("12:00") كما فهمها Claude من الكلام، مع "today"/"tomorrow" إن ذُكر اليوم.
+ * يُستعمل إن لم يفهم parseRemindAt الجملة. بلا يوم: أقرب وقت قادم (أو بكرا إن كانت جواب خطة بكرا).
+ */
+export function remindFromClock(
+  clock: string | null | undefined,
+  day: string | null | undefined,
+  now: Date = new Date(),
+  opts: { defaultTomorrow?: boolean } = {},
+): Date | null {
+  const m = (clock ?? "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mm = Number(m[2]);
+  if (h > 23 || mm > 59) return null;
+  const local = new Date(now.getTime() + UAE_OFFSET_MS);
+  const at = (plusDays: number) =>
+    new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + plusDays, h, mm) - UAE_OFFSET_MS);
+  if (day === "tomorrow" || (day !== "today" && opts.defaultTomorrow)) return at(1);
+  const t = at(0);
+  return t.getTime() > now.getTime() ? t : at(1);
 }

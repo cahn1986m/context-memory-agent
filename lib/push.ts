@@ -36,7 +36,8 @@ async function setup(): Promise<void> {
   ready = true;
 }
 
-export type PushMessage = { title: string; body: string; url?: string; tag?: string };
+/** important: تذكير مهمة. يُرسل بأولوية عالية حتى يصل بوقته والهاتف نائم، ويرجّ ويبقى ظاهراً حتى يُلمس */
+export type PushMessage = { title: string; body: string; url?: string; tag?: string; important?: boolean };
 
 /** يرسل إشعاراً لكل أجهزة المستخدم. يحذف اشتراك الجهاز الذي لم يعد موجوداً. يعيد عدد الأجهزة التي وصلها.
  *  msg دالة إن اختلف النص بحسب لغة الجهاز */
@@ -46,10 +47,11 @@ export async function pushToCycle(cycleId: string, m: PushMessage | ((lang: stri
   let sent = 0;
   for (const s of subs) {
     try {
+      const msg = typeof m === "function" ? m(s.lang) : m;
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify(typeof m === "function" ? m(s.lang) : m),
-        { TTL: 3600, urgency: "normal" },
+        JSON.stringify(msg),
+        msg.important ? { TTL: 4 * 3600, urgency: "high" } : { TTL: 3600, urgency: "normal" },
       );
       sent++;
     } catch (e) {

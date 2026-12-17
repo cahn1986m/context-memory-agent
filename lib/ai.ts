@@ -19,6 +19,10 @@ export type AiItem = {
   category: string | null;
   person: string | null;
   timing: string | null;
+  /** وقت التذكير بساعة 24 ("12:00") إن ذُكرت ساعة */
+  clock: string | null;
+  /** "today" أو "tomorrow" إن ذُكر اليوم صراحة */
+  day: "today" | "tomorrow" | null;
 };
 export type AiResult = { corrected: string; items: AiItem[] };
 
@@ -30,6 +34,7 @@ The sentence may be Arabic, English, or a mix. Speech recognition may have mis-h
 - A sentence that only asks for something to do or a reminder (e.g. "remind me at 10", "call the supplier tomorrow") gives one task item and NO note.
 - Create a note only for a general idea or fact, or for extra context that stands apart from the money movement or task.
 - For a reminder or appointment, use a task, put the time in "timing", and keep the time in the task text too.
+- When a clock time is stated, also give it in "clock" as 24-hour HH:MM, whether it was said in digits or in words (e.g. "الساعة اثني عشر الظهر" or "الثانية عشرة ظهراً" -> "12:00", "الساعة تسعة بالليل" -> "21:00", "half past eight in the morning" -> "08:30"). If morning or evening is not said, pick the more likely one for the activity. Set "day" to "today" or "tomorrow" only if the sentence says so. Never invent a time.
 - "expense" or "income": a money movement. Give the amount as a plain number. Give the ISO 4217 currency code (AED, SAR, USD...) only if the sentence names or clearly implies it. Pick a category: food, transport, bills, health, shopping, or other.
 - "task": something the user still needs to do, including reminders. "note": a general idea or fact that is not a money movement or a task.
 - Never invent an amount. If the sentence has no amount, do not create an expense or income item.
@@ -55,6 +60,8 @@ const TOOL = {
             category: { type: "string", enum: [...CATEGORIES] },
             person: { type: "string", description: "A person or company named in this item, if any." },
             timing: { type: "string", description: "When, if stated (e.g. tomorrow, 2pm)." },
+            clock: { type: "string", description: "Stated clock time as 24-hour HH:MM, e.g. 12:00 or 21:30." },
+            day: { type: "string", enum: ["today", "tomorrow"], description: "Only if the sentence says today or tomorrow." },
           },
           required: ["type", "text"],
         },
@@ -77,7 +84,8 @@ export function claudeKey(): string | null {
 /** النتيجة مع الاستهلاك. usage يُسجَّل حتى لو رُفضت النتيجة، لأن الطلب فُوتّر */
 export type AiCall = { result: AiResult | null; usage: { inputTokens: number; outputTokens: number } | null };
 
-export async function understandWithClaude(text: string): Promise<AiCall> {
+/** forTomorrow: الجملة جواب سؤال المسا "شو خطتك لبكرا؟" */
+export async function understandWithClaude(text: string, opts: { forTomorrow?: boolean } = {}): Promise<AiCall> {
   const key = claudeKey();
   if (!key) return { result: null, usage: null };
   try {
@@ -91,7 +99,9 @@ export async function understandWithClaude(text: string): Promise<AiCall> {
       body: JSON.stringify({
         model: AI_MODEL,
         max_tokens: 1024,
-        system: SYSTEM_PROMPT,
+        system: opts.forTomorrow
+          ? `${SYSTEM_PROMPT}\n- Context: the user is answering the question "What is your plan for tomorrow?". Things they say they will do are tasks for tomorrow; set "day" to "tomorrow" unless they say today or tonight.`
+          : SYSTEM_PROMPT,
         tools: [TOOL],
         tool_choice: { type: "tool", name: TOOL_NAME },
         messages: [{ role: "user", content: text }],
@@ -150,6 +160,8 @@ export function sanitize(input: unknown): AiResult | null {
       category: CATEGORIES.includes(it.category as (typeof CATEGORIES)[number]) ? (it.category as string) : null,
       person: clean(it.person, 80),
       timing: clean(it.timing, 80),
+      clock: typeof it.clock === "string" && /^\d{1,2}:\d{2}$/.test(it.clock.trim()) ? it.clock.trim() : null,
+      day: it.day === "today" || it.day === "tomorrow" ? it.day : null,
     });
   }
 

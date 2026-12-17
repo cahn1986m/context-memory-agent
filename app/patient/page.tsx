@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { VoiceButton } from "@/components/VoiceButton";
 import { LangToggle } from "@/components/LangToggle";
 import { InstallButton, PushCard } from "@/components/AppSetup";
@@ -10,6 +10,9 @@ import { t, errText, type Key, type Lang } from "@/lib/i18n";
 import { hasVoiceFor, speakText, stopSpeaking } from "@/lib/speech";
 import { sentenceFor, summarize } from "@/lib/summary";
 import { FOCUS_ROUNDS, REACTION_MAX_MS, REACTION_MIN_MS } from "@/lib/focus";
+import { formatRemind } from "@/lib/remindTime";
+import { todayPlan, dayTally, eveningMessage, planSpeech, type PlanTask } from "@/lib/daycycle";
+import { uaeDayStart, uaeHour } from "@/lib/day";
 
 // واجهة المريض: مساعد يومي حر للحسابات والمهام والملاحظات. لا درجات ولا اختبارات ولا مؤشرات
 type Entry = {
@@ -22,6 +25,7 @@ type Entry = {
   task: string | null;
   person: string | null;
   timing: string | null;
+  remindAt: string | null;
   hasAudio: boolean;
   createdAt: string;
 };
@@ -30,6 +34,7 @@ type Tx = {
   dayIndex: number;
   kind: "expense" | "income";
   amount: number;
+  currency: string | null;
   category: string;
   note: string | null;
   createdAt: string;
@@ -46,6 +51,27 @@ type Me = {
   transactions: Tx[];
 };
 type Tab = "today" | "log" | "ask";
+
+/** مهام المستخدم بالشكل الذي تفهمه دوال دورة اليوم */
+function planTasks(me: Me): PlanTask[] {
+  return me.entries
+    .filter((e) => e.kind === "task")
+    .map((e) => ({
+      id: e.id,
+      text: e.text,
+      done: e.done,
+      remindAt: e.remindAt ? new Date(e.remindAt) : null,
+      createdAt: new Date(e.createdAt),
+    }));
+}
+
+/** مصروف اليوم بالدرهم (من بداية يوم الإمارات) */
+function spentTodayAed(me: Me, now: Date): number {
+  const start = uaeDayStart(now).getTime();
+  return me.transactions
+    .filter((x) => x.kind === "expense" && (!x.currency || x.currency === "AED") && new Date(x.createdAt).getTime() >= start)
+    .reduce((a, x) => a + x.amount, 0);
+}
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** تفريغ الصوت عبر /api/transcribe. يعيد null عند الفشل أو عند fallback فيعمل التعرف في المتصفح */
@@ -451,6 +477,18 @@ type HomeSection = "today" | "money" | "tasks";
 function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const { lang, tt } = useT();
   const [section, setSection] = useState<HomeSection>("today");
+  const router = useRouter();
+  const params = useSearchParams();
+  // جواب سؤال المسا: يُفعَّل من إشعار المسا (?plan=tomorrow) أو من زر "جاوب بصوتك"
+  const [forTomorrow, setForTomorrow] = useState(false);
+  const [evening, setEvening] = useState(false);
+  useEffect(() => {
+    const h = uaeHour(new Date());
+    setEvening(h >= 18 || h < 3);
+    if (params.get("plan") === "tomorrow") setForTomorrow(true);
+    if (params.get("plan") || params.get("view")) router.replace("/patient");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const sections: [HomeSection, string][] = [
     ["today", tt("secToday")],
     ["money", tt("secMoney")],
@@ -459,7 +497,11 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
 
   return (
     <div className="space-y-6">
-      <SmartInput onSaved={onSaved} />
+      {(evening || forTomorrow) && (
+        <EveningCard me={me} active={forTomorrow} onAnswer={() => setForTomorrow(true)} onCancel={() => setForTomorrow(false)} />
+      )}
+      <SmartInput onSaved={onSaved} forTomorrow={forTomorrow} onTomorrowSaved={() => setForTomorrow(false)} />
+      {!evening && <DayPlanCard me={me} />}
       <PushCard lang={lang} />
 
       <nav className="flex gap-2 rounded-2xl bg-stone-100 p-1">
@@ -489,6 +531,93 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
+/** خطة اليوم: مهام اليوم المفتوحة بأوقاتها ومصروف اليوم، مع زر "اسمعها" (ينفع بالسيارة) */
+function DayPlanCard({ me }: { me: Me }) {
+  const { lang, tt, fmt } = useT();
+  const [speaking, setSpeaking] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), [me]);
+  useEffect(() => () => stopSpeaking(), []);
+  if (!now) return null;
+  const plan = todayPlan(planTasks(me), now).map((x) => ({
+    id: x.id,
+    text: x.text,
+    when: x.remindAt ? formatRemind(x.remindAt, now, lang) : null,
+  }));
+  const spent = spentTodayAed(me, now);
+
+  function listen() {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    speakText(planSpeech(lang, plan, spent), lang, () => setSpeaking(false));
+  }
+
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-medium text-sage-700">{tt("planCardTitle")}</h2>
+        <button className="btn-ghost shrink-0 px-4 text-sm" onClick={listen}>
+          {speaking ? tt("stop") : `🔊 ${tt("listenPlan")}`}
+        </button>
+      </div>
+      {plan.length === 0 ? (
+        <p className="text-sm text-stone-500">{tt("planCardEmpty")}</p>
+      ) : (
+        <ol className="space-y-2">
+          {plan.slice(0, 8).map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 text-ink">{p.text}</span>
+              {p.when && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">⏰ {p.when}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {spent > 0 && <p className="text-xs text-stone-500">{tt("spentTodayLine", { n: fmt(spent) })}</p>}
+    </section>
+  );
+}
+
+/** سؤال المسا: حصيلة اليوم و"شو خطتك لبكرا؟". الجواب بالصوت يصير مهام وتذكيرات لبكرا */
+function EveningCard({
+  me,
+  active,
+  onAnswer,
+  onCancel,
+}: {
+  me: Me;
+  active: boolean;
+  onAnswer: () => void;
+  onCancel: () => void;
+}) {
+  const { lang, tt } = useT();
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), [me]);
+  if (!now) return null;
+  const msg = eveningMessage(lang, dayTally(planTasks(me), now), spentTodayAed(me, now));
+  return (
+    <section className={`card space-y-3 ${active ? "border-2 border-sage-300 bg-sage-50" : ""}`}>
+      <h2 className="font-medium text-sage-700">🌙 {tt("eveningTitle")}</h2>
+      <p className="text-base text-ink">{msg.body}</p>
+      {active ? (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-sage-700">{tt("tomorrowMode")}</p>
+          <button className="text-xs text-stone-500 underline underline-offset-2" onClick={onCancel}>
+            {tt("cancelTomorrow")}
+          </button>
+        </div>
+      ) : (
+        <button className="btn-primary w-full" onClick={onAnswer}>
+          🎙️ {tt("eveningAnswer")}
+        </button>
+      )}
+    </section>
+  );
+}
+
 type ResultVia = "stt" | "typed";
 type ResultItem = {
   id: string;
@@ -501,7 +630,7 @@ type ResultItem = {
   person: string | null;
   timing: string | null;
 };
-type SaveResult = { text: string; rawTranscript: string | null; items: ResultItem[]; via: ResultVia };
+type SaveResult = { text: string; rawTranscript: string | null; items: ResultItem[]; via: ResultVia; reply: string | null };
 
 /** بطاقة النتيجة بعد الحفظ: النص المعتمد، والتصنيف، والتفاصيل، مع تصحيح سريع أو حذف */
 function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDismiss: () => void; onSaved: () => void }) {
@@ -579,7 +708,7 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
     <div className="space-y-3 rounded-xl border-2 border-sage-300 bg-sage-50 p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-sage-700">✓ {tt("savedResult")}</p>
+          <p className="text-base font-semibold text-sage-700">✓ {result.reply ?? tt("savedResult")}</p>
           <p className="text-xs text-stone-500">{viaLabel}</p>
         </div>
         <button className="text-xs text-stone-500 hover:text-ink" onClick={onDismiss}>
@@ -645,7 +774,15 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
   );
 }
 
-function SmartInput({ onSaved }: { onSaved: () => void }) {
+function SmartInput({
+  onSaved,
+  forTomorrow = false,
+  onTomorrowSaved,
+}: {
+  onSaved: () => void;
+  forTomorrow?: boolean;
+  onTomorrowSaved?: () => void;
+}) {
   const { lang, tt } = useT();
   const [text, setText] = useState("");
   const [source, setSource] = useState<"text" | "voice">("text");
@@ -705,6 +842,8 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         const form = new FormData();
         form.append("text", value);
         form.append("source", src);
+        form.append("lang", lang);
+        if (forTomorrow) form.append("plan", "tomorrow");
         if (raw) form.append("raw", raw);
         if (rec.voiceId) form.append("voiceId", rec.voiceId);
         if (rec.voice) form.append("voice", rec.voice);
@@ -715,7 +854,7 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         res = await fetch("/api/patient/capture", {
           method: "POST",
           headers: JSON_HEADERS,
-          body: JSON.stringify({ text: value, source: src }),
+          body: JSON.stringify({ text: value, source: src, lang, plan: forTomorrow ? "tomorrow" : undefined }),
         });
       }
       const d = await res.json().catch(() => ({}));
@@ -728,7 +867,9 @@ function SmartInput({ onSaved }: { onSaved: () => void }) {
         rawTranscript: d.result?.rawTranscript ?? null,
         items: d.result?.items ?? [],
         via,
+        reply: typeof d.reply === "string" ? d.reply : null,
       });
+      if (forTomorrow) onTomorrowSaved?.();
       // نمسح المربع بس إذا لسا فيه نفس النص اللي انحفظ،
       // حتى ما نمسح تسجيل جديد بلّش قبل ما يخلص حفظ اللي قبله
       if (textRef.current === value) {
@@ -1348,7 +1489,7 @@ function AskTab() {
     const res = await fetch("/api/patient/ask", {
       method: "POST",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, lang }),
     });
     setBusy(false);
     if (res.ok) {

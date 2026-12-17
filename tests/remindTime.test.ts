@@ -1,7 +1,7 @@
 // وقت التذكير من كلام المستخدم، بتوقيت الإمارات
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRemindAt } from "../lib/remindTime.ts";
+import { parseRemindAt, formatRemind } from "../lib/remindTime.ts";
 
 // 16 ديسمبر 10:00 بتوقيت الإمارات = 06:00 UTC
 const NOW = new Date("2026-12-16T06:00:00Z");
@@ -36,4 +36,37 @@ test("relative times", () => {
 test("no time, no reminder", () => {
   for (const s of ["buy 3 apples", "اشتري خبز", "call mom tomorrow", "", null, "دفعت 50 درهم"])
     assert.equal(parseRemindAt(s as string, NOW), null, String(s));
+});
+
+// 16 ديسمبر 21:30 بتوقيت الإمارات (متل مهمة مرت عمرو)
+const NIGHT = new Date("2026-12-16T17:30:00Z");
+
+test("hours said in standard Arabic words and ordinals", () => {
+  assert.equal(uae(parseRemindAt("الساعة اثني عشر الظهر", NIGHT)), "12-17T12:00");
+  assert.equal(uae(parseRemindAt("ذكرني الساعة اثنا عشر ظهراً", NIGHT)), "12-17T12:00");
+  assert.equal(uae(parseRemindAt("الساعة الثانية عشرة ظهرا", NIGHT)), "12-17T12:00");
+  assert.equal(uae(parseRemindAt("الساعة الحادية عشرة صباحاً", NIGHT)), "12-17T11:00");
+  assert.equal(uae(parseRemindAt("الساعة إحدى عشرة الصبح", NIGHT)), "12-17T11:00");
+  assert.equal(uae(parseRemindAt("بكرا الساعة الثالثة العصر", NOW)), "12-17T15:00");
+  assert.equal(uae(parseRemindAt("الساعة الواحدة الظهر", NOW)), "12-16T13:00");
+  assert.equal(uae(parseRemindAt("الساعة الخامسة مساءً", NOW)), "12-16T17:00");
+  assert.equal(uae(parseRemindAt("الساعة الثامنة والنصف الصبح", NOW)), "12-17T08:30");
+  assert.equal(uae(parseRemindAt("الساعة عشرة الصبح", NOW)), "12-17T10:00");
+  assert.equal(uae(parseRemindAt("الساعة طناش الظهر", NIGHT)), "12-17T12:00");
+  assert.equal(uae(parseRemindAt("at twelve noon", NIGHT)), "12-17T12:00");
+});
+
+test("answer to 'plan for tomorrow' puts times on tomorrow", () => {
+  const EVE = new Date("2026-12-16T16:00:00Z"); // 8 المسا
+  assert.equal(uae(parseRemindAt("الساعة 9 بروح عالسوق", EVE)), "12-16T21:00");
+  assert.equal(uae(parseRemindAt("الساعة 9 بروح عالسوق", EVE, { defaultTomorrow: true })), "12-17T09:00");
+  assert.equal(uae(parseRemindAt("الساعة 5 العصر موعد", EVE, { defaultTomorrow: true })), "12-17T17:00");
+  assert.equal(uae(parseRemindAt("الليلة الساعة 10 اتصل بأمي", EVE, { defaultTomorrow: true })), "12-16T22:00");
+});
+
+test("reminder time said back to the user", () => {
+  assert.equal(formatRemind(new Date("2026-12-17T08:00:00Z"), NIGHT, "ar"), "بكرا الساعة 12:00 الظهر");
+  assert.equal(formatRemind(new Date("2026-12-16T17:30:00Z"), NOW, "ar"), "اليوم الساعة 9:30 المسا");
+  assert.equal(formatRemind(new Date("2026-12-17T05:00:00Z"), NOW, "en"), "tomorrow at 9:00 am");
+  assert.equal(formatRemind(new Date("2026-12-19T12:00:00Z"), NOW, "ar"), "يوم 19/12 الساعة 4:00 العصر");
 });

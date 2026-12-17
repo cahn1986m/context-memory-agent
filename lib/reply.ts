@@ -1,0 +1,75 @@
+// الرد الفوري بعد كل ملاحظة، متل المساعد: شو انحفظ، ومتى رح يذكّره، وكم صرف اليوم.
+// دوال صافية للاختبار، بلا أي import حتى تُختبر مباشرة بـ node --test.
+
+export type ReplyInput = {
+  lang: "ar" | "en";
+  /** جواب سؤال المسا "شو خطتك لبكرا؟" */
+  forTomorrow?: boolean;
+  /** when: وقت التذكير كما يُقال ("بكرا الساعة 12:00 الظهر") من formatRemind، أو null */
+  tasks: { text: string; when: string | null }[];
+  notes: number;
+  expenses: { amount: number; currency: string | null }[];
+  incomes: { amount: number; currency: string | null }[];
+  /** مجموع مصروف اليوم بالدرهم (بعد هذه الملاحظة) */
+  todaySpendAed: number;
+};
+
+/** رقم للعرض: بلا كسور إن كان صحيحاً */
+export function num(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function money(amount: number, currency: string | null, lang: "ar" | "en"): string {
+  const aed = !currency || currency === "AED";
+  if (lang === "ar") return `${num(amount)} ${aed ? "درهم" : currency}`;
+  return `${num(amount)} ${aed ? "AED" : currency}`;
+}
+
+function sumOf(xs: { amount: number; currency: string | null }[], lang: "ar" | "en"): string {
+  const cur = xs[0]?.currency ?? null;
+  const same = xs.every((x) => (x.currency ?? "AED") === (cur ?? "AED"));
+  if (same) return money(xs.reduce((a, x) => a + x.amount, 0), cur, lang);
+  return xs.map((x) => money(x.amount, x.currency, lang)).join(lang === "ar" ? " و" : " + ");
+}
+
+function countAr(n: number, one: string, two: string, many: string): string {
+  return n === 1 ? one : n === 2 ? two : `${n} ${many}`;
+}
+
+/** جملة أو جملتين قصيرتين بلغة المستخدم */
+export function buildReply(r: ReplyInput): string {
+  const ar = r.lang === "ar";
+  const parts: string[] = [];
+  const timed = r.tasks.filter((t) => t.when);
+  const untimed = r.tasks.length - timed.length;
+
+  if (r.forTomorrow && r.tasks.length) {
+    parts.push(
+      ar
+        ? `تمام، خطة بكرا فيها ${countAr(r.tasks.length, "مهمة وحدة", "مهمتين", "مهام")}، وبتلاقيها بخطة الصبح.`
+        : `Got it: ${r.tasks.length} task${r.tasks.length > 1 ? "s" : ""} for tomorrow. You'll see them in the morning plan.`,
+    );
+  } else if (untimed > 0) {
+    parts.push(
+      ar
+        ? `سجّلت ${countAr(untimed, "مهمة", "مهمتين", "مهام")}.`
+        : `Saved ${untimed} task${untimed > 1 ? "s" : ""}.`,
+    );
+  }
+  for (const t of timed.slice(0, 2)) {
+    parts.push(ar ? `رح ذكّرك ${t.when}.` : `I'll remind you ${t.when}.`);
+  }
+  if (r.expenses.length) {
+    parts.push(ar ? `سجّلت مصروف ${sumOf(r.expenses, "ar")}.` : `Saved an expense of ${sumOf(r.expenses, "en")}.`);
+  }
+  if (r.incomes.length) {
+    parts.push(ar ? `سجّلت دخل ${sumOf(r.incomes, "ar")}.` : `Saved income of ${sumOf(r.incomes, "en")}.`);
+  }
+  if (!r.tasks.length && !r.expenses.length && !r.incomes.length && r.notes) {
+    parts.push(ar ? "سجّلت ملاحظتك." : "Saved your note.");
+  }
+  if (r.todaySpendAed > 0) {
+    parts.push(ar ? `صرفت اليوم ${num(r.todaySpendAed)} درهم.` : `Spent today: ${num(r.todaySpendAed)} AED.`);
+  }
+  return parts.join(" ") || (ar ? "تم الحفظ." : "Saved.");
+}

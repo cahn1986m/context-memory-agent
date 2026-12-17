@@ -1,0 +1,42 @@
+// الرد الفوري بعد الملاحظة
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildReply } from "../lib/reply.ts";
+
+const base = { tasks: [], notes: 0, expenses: [], incomes: [], todaySpendAed: 0 };
+
+test("task with a reminder time and today's spending", () => {
+  assert.equal(
+    buildReply({ ...base, lang: "ar", tasks: [{ text: "اتصل بأمي", when: "بكرا الساعة 9:00 الصبح" }], todaySpendAed: 85 }),
+    "رح ذكّرك بكرا الساعة 9:00 الصبح. صرفت اليوم 85 درهم.",
+  );
+});
+
+test("expense only", () => {
+  assert.equal(
+    buildReply({ ...base, lang: "ar", expenses: [{ amount: 25, currency: null }], todaySpendAed: 110 }),
+    "سجّلت مصروف 25 درهم. صرفت اليوم 110 درهم.",
+  );
+  assert.equal(
+    buildReply({ ...base, lang: "en", expenses: [{ amount: 12.5, currency: "AED" }], todaySpendAed: 12.5 }),
+    "Saved an expense of 12.5 AED. Spent today: 12.5 AED.",
+  );
+});
+
+test("note only and plan for tomorrow", () => {
+  assert.equal(buildReply({ ...base, lang: "ar", notes: 1 }), "سجّلت ملاحظتك.");
+  assert.equal(
+    buildReply({
+      ...base,
+      lang: "ar",
+      forTomorrow: true,
+      tasks: [
+        { text: "السوق", when: null },
+        { text: "الدكتور", when: "بكرا الساعة 5:00 العصر" },
+        { text: "الغسيل", when: null },
+      ],
+    }),
+    "تمام، خطة بكرا فيها 3 مهام، وبتلاقيها بخطة الصبح. رح ذكّرك بكرا الساعة 5:00 العصر.",
+  );
+  assert.equal(buildReply({ ...base, lang: "ar", tasks: [{ text: "a", when: null }, { text: "b", when: null }] }), "سجّلت مهمتين.");
+});
