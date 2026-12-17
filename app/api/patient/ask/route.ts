@@ -4,6 +4,9 @@ import { cycleFromRequest } from "@/lib/session";
 import { dayIndexOf } from "@/lib/cycle";
 import { normalizeAr, uniqueTokens } from "@/lib/text";
 import { t, parseLang } from "@/lib/i18n";
+import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, topicOf, txMatches } from "@/lib/askIntent";
+import { todayPlan, dayTally } from "@/lib/daycycle";
+import { formatRemind } from "@/lib/remindTime";
 
 // أسئلة متابعة: يبحث في ملاحظات المريض ويعيد ما يشبه سؤاله (عربي وإنجليزي)
 export async function POST(req: NextRequest) {
@@ -15,6 +18,56 @@ export async function POST(req: NextRequest) {
   // الجواب بلغة المستخدم، وإن لم تُرسل اللغة فبحسب حروف السؤال
   const lang = body.lang ? parseLang(String(body.lang)) : /[\u0600-\u06FF]/.test(question) ? "ar" : "en";
   if (!question) return NextResponse.json({ error: "errAskEmpty" }, { status: 400 });
+
+  const now = new Date();
+  const intent = detectAsk(question);
+
+  // أسئلة المصاريف: الجواب من سجل المصاريف نفسه، لا من مطابقة كلمات الملاحظات
+  if (intent.kind === "money") {
+    const { from, to } = periodRange(intent.period, now);
+    const all = await prisma.transaction.findMany({
+      where: {
+        cycleId: cycle.id,
+        kind: intent.income ? "income" : "expense",
+        createdAt: { ...(from ? { gte: from } : {}), lt: to },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    });
+    const topic = topicOf(question);
+    const picked = topic ? all.filter((x) => txMatches(x, topic.key)) : all;
+    let answer = moneyAnswer(lang, intent.period, intent.income, picked, topic?.show ?? null);
+    let shown = picked;
+    if (topic && !picked.length && all.length) {
+      // ما في مصروف بهالاسم: نقول هيك ونعطي المجموع كله
+      answer = `${answer} ${moneyAnswer(lang, intent.period, intent.income, all)}`;
+      shown = all;
+    }
+    const items = shown.slice(0, 10).map((x) => ({
+      dayIndex: x.dayIndex,
+      text: txLine(x, lang),
+      createdAt: x.createdAt.toISOString(),
+    }));
+    return NextResponse.json({ answer, items });
+  }
+
+  // أسئلة المهام: شو باقي اليوم، من المهام نفسها
+  if (intent.kind === "tasks") {
+    const tasks = await prisma.entry.findMany({
+      where: { cycleId: cycle.id, kind: "task" },
+      orderBy: { createdAt: "desc" },
+      take: 300,
+    });
+    const plan = todayPlan(tasks, now);
+    const tally = dayTally(tasks, now);
+    const answer = tasksAnswer(lang, plan.length, tally.done);
+    const items = plan.slice(0, 10).map((x) => ({
+      dayIndex: x.dayIndex,
+      text: x.remindAt ? `${x.text} · ${formatRemind(x.remindAt, now, lang)}` : x.text,
+      createdAt: x.createdAt.toISOString(),
+    }));
+    return NextResponse.json({ answer, items });
+  }
 
   const q = normalizeAr(question);
   const day = dayIndexOf(cycle.startedAt);

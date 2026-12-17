@@ -1058,12 +1058,17 @@ function TxRow({ tx, onSaved }: { tx: Tx; onSaved: () => void }) {
     onSaved();
   }
 
+  const [gone, setGone] = useState(false);
+
   async function remove() {
-    await fetch(`/api/patient/transactions/${tx.id}`, { method: "DELETE" });
+    setGone(true);
+    const res = await fetch(`/api/patient/transactions/${tx.id}`, { method: "DELETE" }).catch(() => null);
+    if (!res || !res.ok) setGone(false);
     onSaved();
   }
 
   const isExpense = tx.kind === "expense";
+  if (gone) return null;
 
   return (
     <li className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 text-sm">
@@ -1111,10 +1116,19 @@ function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  // ما انحذف أو انعلّم كمنجز يختفي فوراً، قبل ما توصل القائمة الجديدة من الخادم
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const hide = (id: string, on: boolean) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   // الأقرب أولاً: حسب اليوم، ثم حسب وقت الإضافة
   const open = me.entries
-    .filter((e) => e.kind === "task" && !e.done)
+    .filter((e) => e.kind === "task" && !e.done && !hidden.has(e.id))
     .sort((a, b) => a.dayIndex - b.dayIndex || a.createdAt.localeCompare(b.createdAt));
 
   async function patch(id: string, body: Record<string, unknown>): Promise<boolean> {
@@ -1134,8 +1148,10 @@ function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
 
   async function remove(id: string) {
     setErr(null);
-    const res = await fetch(`/api/patient/entries/${id}`, { method: "DELETE" });
-    if (!res.ok) {
+    hide(id, true);
+    const res = await fetch(`/api/patient/entries/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res || !res.ok) {
+      hide(id, false);
       setErr(tt("saveFailed"));
       return;
     }
@@ -1168,7 +1184,10 @@ function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
                 type="checkbox"
                 className="h-4 w-4 accent-sage-600"
                 checked={false}
-                onChange={() => patch(e.id, { done: true })}
+                onChange={async () => {
+                  hide(e.id, true);
+                  if (!(await patch(e.id, { done: true }))) hide(e.id, false);
+                }}
                 title={tt("markDone")}
               />
               {editing === e.id ? (
@@ -1339,6 +1358,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const [q, setQ] = useState("");
   const [playing, setPlaying] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -1386,7 +1406,14 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   }
 
   async function removeEntry(id: string) {
-    await fetch(`/api/patient/entries/${id}`, { method: "DELETE" });
+    setRemoved((prev) => new Set(prev).add(id));
+    const res = await fetch(`/api/patient/entries/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res || !res.ok)
+      setRemoved((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     onSaved();
   }
 
@@ -1427,7 +1454,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
         <h3 className="text-sm font-medium text-stone-600">{tt("tasksAndNotes")}</h3>
         {entries.length === 0 && <p className="card text-center text-stone-500">{tt("noResults")}</p>}
         <ul className="space-y-3">
-          {entries.map((e) => (
+          {entries.filter((e) => !removed.has(e.id)).map((e) => (
             <li key={e.id} className="card space-y-3">
               <div className="flex items-center justify-between text-xs text-stone-500">
                 <span>

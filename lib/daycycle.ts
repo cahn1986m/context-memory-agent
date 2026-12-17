@@ -14,7 +14,7 @@ function uaeDayKey(d: Date): number {
  * مهام اليوم المفتوحة: ما له تذكير اليوم (بالترتيب حسب الوقت) ثم ما ليس له وقت (الأقدم أولاً).
  * المهمة المؤجلة لأيام قادمة لا تظهر.
  */
-export function todayPlan(tasks: PlanTask[], now: Date): PlanTask[] {
+export function todayPlan<T extends PlanTask>(tasks: T[], now: Date): T[] {
   const today = uaeDayKey(now);
   const open = tasks.filter((t) => !t.done && (!t.remindAt || uaeDayKey(t.remindAt) <= today));
   const timed = open.filter((t) => t.remindAt).sort((a, b) => a.remindAt!.getTime() - b.remindAt!.getTime());
