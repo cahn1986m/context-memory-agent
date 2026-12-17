@@ -76,6 +76,30 @@ const PERIOD_EN: Record<AskPeriod, string> = {
   all: "since you started",
 };
 
+// أسماء أنواع المصاريف كما يراها المستخدم. التخزين يبقى بالإنكليزي (food...) والعرض حسب اللغة
+const CAT_AR: Record<string, string> = {
+  food: "أكل",
+  transport: "مواصلات",
+  bills: "فواتير",
+  health: "صحة",
+  shopping: "تسوّق",
+  other: "غير ذلك",
+};
+const CAT_EN: Record<string, string> = {
+  food: "food",
+  transport: "transport",
+  bills: "bills",
+  health: "health",
+  shopping: "shopping",
+  other: "other",
+};
+
+/** اسم النوع بلغة المستخدم. النوع غير المعروف يظهر كما هو */
+export function catName(category: string | null | undefined, lang: "ar" | "en"): string {
+  if (!category) return "";
+  return (lang === "ar" ? CAT_AR : CAT_EN)[category] ?? category;
+}
+
 export type AskTx = { amount: number; currency: string | null; note: string | null; category: string };
 
 /** "25 درهم" أو "40 USD". العملة الفارغة تُحسب درهم */
@@ -113,7 +137,7 @@ export function topicOf(question: string): { show: string; key: string } | null 
 
 /** هل المصروف عن هذا الموضوع (في ملاحظته أو تصنيفه) */
 export function txMatches(t: AskTx, topic: string): boolean {
-  const hay = norm(`${t.note ?? ""} ${t.category}`).replace(/(^|\s)ال/g, "$1");
+  const hay = norm(`${t.note ?? ""} ${t.category} ${CAT_AR[t.category] ?? ""}`).replace(/(^|\s)ال/g, "$1");
   return hay.includes(topic);
 }
 
@@ -146,7 +170,7 @@ export function moneyAnswer(
 
 /** سطر لكل مصروف: "25 درهم · قهوة" */
 export function txLine(t: AskTx, lang: "ar" | "en"): string {
-  const what = (t.note || "").trim() || (t.category !== "other" ? t.category : "");
+  const what = (t.note || "").trim() || (t.category !== "other" ? catName(t.category, lang) : "");
   return what ? `${money(t.amount, t.currency, lang)} · ${what}` : money(t.amount, t.currency, lang);
 }
 

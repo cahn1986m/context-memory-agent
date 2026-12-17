@@ -62,3 +62,13 @@ test("tasks answer", () => {
   assert.equal(tasksAnswer("ar", 0, 0), "ما باقي عليك ولا مهمة.");
   assert.equal(tasksAnswer("en", 2, 0), "2 tasks left.");
 });
+
+test("expense categories show in the user's language", async () => {
+  const { catName } = await import("../lib/askIntent.ts");
+  assert.equal(catName("food", "ar"), "أكل");
+  assert.equal(catName("transport", "ar"), "مواصلات");
+  assert.equal(catName("health", "en"), "health");
+  assert.equal(catName("something", "ar"), "something");
+  assert.equal(txLine({ amount: 12, currency: null, note: null, category: "transport" }, "ar"), "12 درهم · مواصلات");
+  assert.equal(txMatches({ amount: 12, currency: null, note: null, category: "food" }, "اكل"), true);
+});

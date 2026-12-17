@@ -13,6 +13,7 @@ import { FOCUS_ROUNDS, REACTION_MAX_MS, REACTION_MIN_MS } from "@/lib/focus";
 import { formatRemind } from "@/lib/remindTime";
 import { todayPlan, dayTally, eveningMessage, planSpeech, type PlanTask } from "@/lib/daycycle";
 import { uaeDayStart, uaeHour } from "@/lib/day";
+import { catName } from "@/lib/askIntent";
 
 // واجهة المريض: مساعد يومي حر للحسابات والمهام والملاحظات. لا درجات ولا اختبارات ولا مؤشرات
 type Entry = {
@@ -634,7 +635,7 @@ type SaveResult = { text: string; rawTranscript: string | null; items: ResultIte
 
 /** بطاقة النتيجة بعد الحفظ: النص المعتمد، والتصنيف، والتفاصيل، مع تصحيح سريع أو حذف */
 function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDismiss: () => void; onSaved: () => void }) {
-  const { tt, fmt } = useT();
+  const { lang, tt, fmt } = useT();
   const [items, setItems] = useState(result.items);
   const [err, setErr] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -659,7 +660,7 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
   function detailOf(it: ResultItem) {
     if (it.type === "entry") return [it.person, it.timing].filter(Boolean).join(" · ");
     const amount = it.amount !== null ? `${fmt(it.amount)}${it.currency ? ` ${it.currency}` : ""}` : "";
-    return [amount, it.category].filter(Boolean).join(" · ");
+    return [amount, catName(it.category, lang)].filter(Boolean).join(" · ");
   }
 
   async function toggleKind(it: ResultItem) {
@@ -1049,7 +1050,7 @@ function Figure({ label, value, tone }: { label: string; value: string; tone: "r
 }
 
 function TxRow({ tx, onSaved }: { tx: Tx; onSaved: () => void }) {
-  const { tt, fmt } = useT();
+  const { lang, tt, fmt } = useT();
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState(String(tx.amount));
 
@@ -1081,7 +1082,7 @@ function TxRow({ tx, onSaved }: { tx: Tx; onSaved: () => void }) {
       >
         {isExpense ? tt("expense") : tt("incomeLabel")}
       </button>
-      <span className="flex-1 truncate text-stone-600">{tx.category}</span>
+      <span className="flex-1 truncate text-stone-600">{catName(tx.category, lang)}</span>
       {editing ? (
         <input
           autoFocus
@@ -1375,7 +1376,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
     [me.entries, query],
   );
   const txs = useMemo(
-    () => me.transactions.filter((x) => !query || (x.note ?? "").includes(query) || x.category.includes(query)),
+    () => me.transactions.filter((x) => !query || (x.note ?? "").includes(query) || x.category.includes(query) || catName(x.category, lang).includes(query)),
     [me.transactions, query],
   );
 
@@ -1440,7 +1441,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
                   <p className="text-ink">{x.note}</p>
                   <p className="text-xs text-stone-500">
                     {tt("dayLabel", { day: x.dayIndex })} ·{" "}
-                    {x.kind === "expense" ? tt("expense") : tt("incomeLabel")} · {x.category}
+                    {x.kind === "expense" ? tt("expense") : tt("incomeLabel")} · {catName(x.category, lang)}
                   </p>
                 </div>
                 <span className="font-semibold">{fmt(x.amount)}</span>
