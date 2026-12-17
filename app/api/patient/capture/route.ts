@@ -11,7 +11,8 @@ import { recordUsage } from "@/lib/usage";
 import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSentence } from "@/lib/markers";
 import { deleteAfterMeasure } from "@/lib/audioRetention";
 import { purgeExpiredClips } from "@/lib/audioPurge";
-import { parseRemindAt, remindFromClock, formatRemind } from "@/lib/remindTime";
+import { parseRemindAt, remindFromClock, remindOnDay, formatRemind } from "@/lib/remindTime";
+import { isPlannedPayment, plannedTaskText } from "@/lib/plannedPay";
 import { buildReply } from "@/lib/reply";
 import { uaeDayStart } from "@/lib/day";
 
@@ -48,9 +49,16 @@ function isCopyOf(note: string, anchors: string[]): boolean {
 }
 
 /** الخطة المحلية (القواعد): حركة مالية واحدة كحد أقصى، وملاحظة/مهمة واحدة كحد أقصى */
-function planLocal(text: string): Plan {
+function planLocal(text: string, lang: "ar" | "en"): Plan {
   const { transaction, entry } = classify(text);
   const ctx = extractContext(text);
+  // دفعة قادمة ("بكرا بدي ادفع 300 كهربا"): مهمة بتذكير، مش مصروف اليوم
+  if (transaction && transaction.kind === "expense" && isPlannedPayment(text)) {
+    return {
+      entries: [{ kind: "task", text: plannedTaskText(text, transaction.amount, null, lang), task: ctx.task, person: ctx.person, timing: ctx.timing }],
+      transactions: [],
+    };
+  }
   const duplicate = !!transaction && !!entry && isCopyOf(entry.text, [transaction.note]);
   return {
     entries: entry && !duplicate ? [{ kind: entry.kind, text: entry.text, task: ctx.task, person: ctx.person, timing: ctx.timing }] : [],
@@ -61,12 +69,28 @@ function planLocal(text: string): Plan {
 }
 
 /** الخطة من Claude: عناصر متعددة، والنص مصحّح */
-function planFromAi(ai: AiResult): Plan {
+function planFromAi(ai: AiResult, lang: "ar" | "en"): Plan {
   const entries: PlanEntry[] = [];
   const transactions: PlanTx[] = [];
   // نصوص الحركات والمهام: أي ملاحظة تكرّرها لا تُنشأ
   const anchors = ai.items.filter((i) => i.type !== "note").map((i) => i.text);
+  // الجملة كلها دفعة قادمة (وما فيها "دفعت"): كل مصروف فيها مخطط له
+  const sentencePlanned = isPlannedPayment(ai.corrected);
   for (const it of ai.items) {
+    // دفعة قادمة ("بكرا بدي ادفع الإيجار 2000"): مهمة بتذكير بيومها والمبلغ بنصها، وما بتنحسب مصروف إلا لما يقول "دفعت"
+    if (it.type === "expense" && it.amount !== null && (isPlannedPayment(it.text) || sentencePlanned)) {
+      const ctx = extractContext(it.text);
+      entries.push({
+        kind: "task",
+        text: plannedTaskText(it.text, it.amount, it.currency, lang),
+        task: ctx.task,
+        person: it.person ?? ctx.person,
+        timing: it.timing ?? ctx.timing,
+        clock: it.clock,
+        day: it.day,
+      });
+      continue;
+    }
     if ((it.type === "expense" || it.type === "income") && it.amount !== null) {
       transactions.push({
         kind: it.type,
@@ -177,7 +201,7 @@ export async function POST(req: NextRequest) {
       costUsd: claudeCost(call.usage.inputTokens, call.usage.outputTokens),
     });
   }
-  const plan = ai ? planFromAi(ai) : planLocal(text);
+  const plan = ai ? planFromAi(ai, lang) : planLocal(text, lang);
   const corrected = ai ? ai.corrected : text;
   const created: { type: "transaction" | "entry"; id: string; label: string }[] = [];
   // تفاصيل ما حُفظ لعرضها في بطاقة النتيجة
@@ -207,7 +231,12 @@ export async function POST(req: NextRequest) {
     // أولاً القواعد المحلية، ثم الساعة كما فهمها Claude من الكلام
     const at =
       e.kind === "task"
-        ? parseRemindAt(e.text, now, opts) ?? parseRemindAt(e.timing, now, opts) ?? remindFromClock(e.clock, e.day, now, opts)
+        ? parseRemindAt(e.text, now, opts) ??
+          parseRemindAt(e.timing, now, opts) ??
+          remindFromClock(e.clock, e.day, now, opts) ??
+          // "بكرا" بلا ساعة: تذكير 10 الصبح بذاك اليوم، فما تطلع بخطة اليوم
+          remindOnDay(e.text, now) ??
+          remindOnDay(e.timing, now)
         : null;
     const remindAt = at && at.getTime() > now.getTime() ? at : null;
     if (e.kind === "task") replyTasks.push({ text: e.text, when: remindAt ? formatRemind(remindAt, now, lang) : null });

@@ -223,3 +223,15 @@ export function remindFromClock(
   const t = at(0);
   return t.getTime() > now.getTime() ? t : at(1);
 }
+
+/**
+ * يوم بلا ساعة ("بكرا بدي ادفع الإيجار"): تذكير الساعة 10 الصبح بذاك اليوم (مع خطة الصبح)، أو null.
+ * فقط بكرا وبعد بكرا، لأن "اليوم" بلا ساعة يظهر أصلاً بخطة اليوم.
+ */
+export function remindOnDay(text: string | null | undefined, now: Date = new Date(), hour = 10): Date | null {
+  if (!text) return null;
+  const plus = /بعد\s*(بكرا|بكرة|بكره|غدا)|\bday after tomorrow\b/i.test(text) ? 2 : TOMORROW.test(text) ? 1 : 0;
+  if (!plus) return null;
+  const local = new Date(now.getTime() + UAE_OFFSET_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + plus, hour, 0) - UAE_OFFSET_MS);
+}
