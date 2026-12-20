@@ -572,7 +572,7 @@ export default async function ReportPage({
           ) : mood.base !== null && mood.recent !== null ? (
             <>
               <p className="text-sm text-ink">{tt("moodLine", { b: mood.base, r: mood.recent })}</p>
-              <p className="text-xs text-stone-600">{mood.recent - mood.base >= 10 ? tt("moodUp") : tt("moodSame")}</p>
+              <p className="text-xs text-stone-600">{mood.recent - mood.base >= 8 ? tt("moodUp") : tt("moodSame")}</p>
             </>
           ) : (
             <p className="text-sm text-ink">{tt("moodLineAll", { p: mood.allPct, k: mood.allSigns, n: mood.measured })}</p>

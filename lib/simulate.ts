@@ -9,9 +9,10 @@ import { seedDemoLife } from "./demoLife";
 // بذرة مستقلة لعلامات الضغط والمزاج بالكلام، فما تتغير بقية أرقام الديمو
 const DEMO_MOOD_SEED = 4242;
 
-/** الديمو: علامات الضغط قليلة وثابتة على طول الدورة، فتغيّر الكلام بالديمو ما بيجي من الضغط */
-function demoMood(r: number): string {
-  return r < 0.04 ? "stressed" : r < 0.06 ? "low" : r < 0.3 ? "positive" : r < 0.7 ? "calm" : "neutral";
+/** الديمو: علامات الضغط قليلة وموزعة بالتساوي على طول الدورة (كل ~20 جملة وحدة)، فتغيّر الكلام بالديمو ما بيجي من الضغط */
+function demoMood(i: number, r: number): string {
+  if (i % 20 === 9) return i % 40 === 9 ? "stressed" : "low";
+  return r < 0.3 ? "positive" : r < 0.7 ? "calm" : "neutral";
 }
 
 /**
@@ -88,13 +89,13 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
     const moodRand = seededRandom(DEMO_MOOD_SEED);
     try {
       await prisma.speechCheck.createMany({
-        data: data.speechChecks.map((x) => ({
+        data: data.speechChecks.map((x, i) => ({
           cycleId: x.cycleId,
           dayIndex: x.dayIndex,
           source: x.source,
           method: "demo",
           markers: x.markers,
-          mood: demoMood(moodRand()),
+          mood: demoMood(i, moodRand()),
           entryId: x.entryIndex === null ? null : entries[x.entryIndex].id,
         })),
       });
