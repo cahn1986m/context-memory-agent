@@ -12,6 +12,8 @@ export type ReplyInput = {
   incomes: { amount: number; currency: string | null }[];
   /** مجموع مصروف اليوم بالدرهم (بعد هذه الملاحظة) */
   todaySpendAed: number;
+  /** سطور التذكير لحالها عن شخص أو مكان معروف انذكر ("آخر مرة مع أبو خالد: ...") */
+  recall?: string[];
 };
 
 /** رقم للعرض: بلا كسور إن كان صحيحاً */
@@ -71,5 +73,7 @@ export function buildReply(r: ReplyInput): string {
   if (r.todaySpendAed > 0) {
     parts.push(ar ? `صرفت اليوم ${num(r.todaySpendAed)} درهم.` : `Spent today: ${num(r.todaySpendAed)} AED.`);
   }
-  return parts.join(" ") || (ar ? "تم الحفظ." : "Saved.");
+  const base = parts.join(" ") || (ar ? "تم الحفظ." : "Saved.");
+  const recall = (r.recall ?? []).filter(Boolean).slice(0, 2);
+  return recall.length ? `${base}\n${recall.join("\n")}` : base;
 }

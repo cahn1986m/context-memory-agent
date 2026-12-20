@@ -17,6 +17,7 @@ type CycleRow = {
   endsAt: string;
   closedAt: string | null;
   reportSentAt: string | null;
+  sharedAt?: string | null;
   checkInDays: number;
   entryCount: number;
   hasPin?: boolean;
@@ -430,6 +431,7 @@ function DoctorInner() {
               {tt("started")} {fmtDate(lang, c.startedAt)} · {tt("ends")} {fmtDate(lang, c.endsAt)} · {tt("daysLogged")}{" "}
               {c.checkInDays} · {tt("entriesCount")} {c.entryCount}
               {c.reportSentAt && ` · ${tt("sentOn", { date: fmtDate(lang, c.reportSentAt) })}`}
+              {c.sharedAt && ` · 🩺 ${tt("docShared", { date: fmtDate(lang, c.sharedAt) })}`}
             </p>
             {!c.isDemo && (
               <p className="text-xs text-stone-500">{c.hasPin ? tt("pinStatusSet") : tt("pinStatusNone")}</p>

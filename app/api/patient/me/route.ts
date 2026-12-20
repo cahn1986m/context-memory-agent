@@ -18,6 +18,9 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     consented: !!cycle.consentAt,
+    // "طمّني على ذاكرتي": آخر مرة انبعت، وكود الديمو حتى يفتح المستخدم التجريبي شو بيشوف الطبيب
+    sharedAt: cycle.sharedAt ? cycle.sharedAt.toISOString() : null,
+    demoCode: cycle.isDemo ? cycle.code : null,
     status: cycle.status,
     dayIndex: day,
     // تجربة الأسبوع: 7 أيام (الرمز يبقى مفتوحاً بضعة أيام زيادة إن تأخر المجرّب بالبدء)

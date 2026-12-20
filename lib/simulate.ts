@@ -4,6 +4,15 @@ import { CYCLE_DAYS, DAY_MS } from "./cycle";
 import { extractContext } from "./context";
 import { generateDemoData, addDemoVoice, seededRandom, DEMO_SEED, DEMO_CUT_SEED, DEMO_VOICE_SEED } from "./simulateData";
 import { buildClinical, isCoherentDecline } from "./clinical";
+import { seedDemoLife } from "./demoLife";
+
+// بذرة مستقلة لعلامات الضغط والمزاج بالكلام، فما تتغير بقية أرقام الديمو
+const DEMO_MOOD_SEED = 4242;
+
+/** الديمو: علامات الضغط قليلة وثابتة على طول الدورة، فتغيّر الكلام بالديمو ما بيجي من الضغط */
+function demoMood(r: number): string {
+  return r < 0.04 ? "stressed" : r < 0.06 ? "low" : r < 0.3 ? "positive" : r < 0.7 ? "calm" : "neutral";
+}
 
 /**
  * يولّد بيانات تجريبية لدورة كاملة (30 يوماً) ويستبدل أي بيانات سابقة لها.
@@ -76,6 +85,7 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   if (data.transactions.length) await prisma.transaction.createMany({ data: data.transactions });
   // فحوص الكلام (علامات الذاكرة). إن لم يكن الجدول موجوداً بعد، يكمل الديمو بدونها
   if (data.speechChecks.length) {
+    const moodRand = seededRandom(DEMO_MOOD_SEED);
     try {
       await prisma.speechCheck.createMany({
         data: data.speechChecks.map((x) => ({
@@ -84,6 +94,7 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
           source: x.source,
           method: "demo",
           markers: x.markers,
+          mood: demoMood(moodRand()),
           entryId: x.entryIndex === null ? null : entries[x.entryIndex].id,
         })),
       });
@@ -107,5 +118,8 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
     }
   }
 
-  return { days: CYCLE_DAYS, entries: entries.length, transactions: data.transactions.length };
+  // ذاكرتك التانية: شهرين من الناس والأماكن (ملفات مكتوبة مباشرة، ما بتغيّر أرقام تقرير الطبيب)
+  const life = await seedDemoLife(cycleId, startedAt);
+
+  return { days: CYCLE_DAYS, entries: entries.length, transactions: data.transactions.length, life };
 }

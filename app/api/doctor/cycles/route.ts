@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
       endsAt: c.endsAt.toISOString(),
       closedAt: c.closedAt?.toISOString() ?? null,
       reportSentAt: c.reportSentAt?.toISOString() ?? null,
+      sharedAt: c.sharedAt?.toISOString() ?? null,
       checkInDays: c._count.checkIns,
       entryCount: c._count.entries,
       hasPin: !!c.pinHash,

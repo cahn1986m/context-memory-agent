@@ -123,7 +123,7 @@ function EntryInner({ judge }: { judge: boolean }) {
       setError(tt("resetFailed"));
       return;
     }
-    router.push(`/doctor?lang=${lang}&demo=1`);
+    router.push(`/patient?lang=${lang}`);
   }
 
   return (

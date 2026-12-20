@@ -9,7 +9,7 @@ export function parseLang(v: string | null | undefined): Lang {
 const en = {
   // عام
   appName: "Molahaza",
-  appTagline: "Privacy-First Daily Capture & Behavioral Observation Assistant",
+  appTagline: "Your second memory: it remembers for you, and reassures you about your memory.",
   loading: "Loading...",
   signOut: "Sign out",
   english: "English",
@@ -21,9 +21,9 @@ const en = {
   signIn: "Sign in",
   signingIn: "Signing in...",
   signInFailed: "Could not sign in. Please try again.",
-  demoButton: "Load 30-Day Demo Data",
+  demoButton: "Open the demo user",
   demoLoading: "Creating demo...",
-  demoHint: "Load a ready-made 30-day sample follow-up. No code needed.",
+  demoHint: "A ready-made user with two months of notes, people and places. No code needed.",
   doctorPortal: "Doctor portal",
   // بوابة المريض
   myFollowUp: "My follow-up",
@@ -36,7 +36,7 @@ const en = {
   tabAsk: "Ask my day",
   welcomeTitle: "Welcome",
   welcomeP1:
-    "Log expenses, tasks, notes and sleep in a few seconds.",
+    "Talk about your day: Molahaza keeps your tasks, expenses, reminders, and the people and places you mention, and brings them back when you need them.",
   welcomeP2:
     "Your words, amounts and recordings are yours: only you see them. Whoever gave you the code sees only overall numbers (counts, percentages, trends).",
   welcomeP3:
@@ -445,7 +445,7 @@ const en = {
   playFailed: "Could not play the recording.",
   // السؤال
   askTitle: "Ask about your day",
-  askHelp: "e.g. What did I do today? or What did I write about the sales report?",
+  askHelp: "e.g. I need a contractor. What should I eat? What did I spend this week?",
   askPlaceholder: "Type your question",
   search: "Search",
   searching: "Searching...",
@@ -581,11 +581,45 @@ const en = {
   docLock: "Lock the doctor portal",
   cyclesLoadFailed: "Could not load the list.",
   retry: "Try again",
+  // الذاكرة التانية: ناسي وأماكني
+  tabPeople: "People",
+  peopleTitle: "My people & places",
+  peopleHelp: "Everyone and every place you mention in your notes gets a small file here. Only you see it.",
+  peopleAll: "All",
+  peoplePersons: "People",
+  peoplePlaces: "Places",
+  peopleWishes: "Want to try",
+  peopleEmpty: "Nothing yet. Mention a person or a place in a note, e.g. \"Samer says Majed is a good contractor\".",
+  peopleNoMatch: "Nothing in this list yet.",
+  peopleForget: "Forget",
+  peopleForgetConfirm: "Forget this file? This can't be undone.",
+  peopleWish: "You want to try it",
+  peopleTimes: "Mentioned {n} times",
+  lifeSavedTo: "Added to your people & places: {names}",
+  listen: "Listen",
+  stopListen: "Stop",
+  // طمّني على ذاكرتي
+  checkTitle: "Check my memory",
+  checkBody: "Sends your doctor the pattern of how your memory is working, taken from your daily speech. Not one word of your notes is sent.",
+  checkButton: "Check my memory",
+  checkConfirm: "Send your memory pattern to your doctor now? Your notes stay private.",
+  checkSent: "Sent to your doctor ({date}).",
+  checkSeeDoctor: "See what your doctor sees",
+  checkFailed: "Couldn't send. Please try again.",
+  // تقرير الطبيب: علامات الضغط والمزاج بالكلام
+  docShared: "User pressed \"Check my memory\": {date}",
+  moodTitle: "Stress or low-mood signs in speech",
+  moodLine: "Sentences with stress or low-mood signs: {b}% in the baseline, {r}% in the last 7 days.",
+  moodLineAll: "Sentences with stress or low-mood signs: {p}% ({k} of {n}).",
+  moodSame: "About the same as the baseline, so stress is a less likely reason for the speech changes above.",
+  moodUp: "Higher than the baseline: some speech slips this period may come from stress or tiredness.",
+  moodNote: "A sign in the words only, not a diagnosis.",
+  moodNone: "Not measured yet.",
 };
 
 const ar: typeof en = {
   appName: "ملاحظة",
-  appTagline: "مساعد الملاحظة اليومية والمتابعة السلوكية — بخصوصية تامة",
+  appTagline: "ذاكرتك التانية: بتتذكر عنك، وبتطمّنك على ذاكرتك.",
   loading: "جارٍ التحميل...",
   signOut: "خروج",
   english: "English",
@@ -596,9 +630,9 @@ const ar: typeof en = {
   signIn: "دخول",
   signingIn: "جارٍ الدخول...",
   signInFailed: "تعذّر الدخول، حاول مرة أخرى.",
-  demoButton: "تحميل بيانات تجريبية لـ 30 يوماً",
+  demoButton: "افتح المستخدم التجريبي",
   demoLoading: "جارٍ إنشاء الديمو...",
-  demoHint: "حمّل متابعة جاهزة لـ 30 يوماً ببيانات تجريبية. لا حاجة إلى كود.",
+  demoHint: "مستخدم جاهز فيه ملاحظات شهرين، وناس وأماكن. بلا كود.",
   doctorPortal: "بوابة الطبيب",
   myFollowUp: "متابعتي",
   dayOfDays: "اليوم {day} من {total} · متبقٍ {left} يوم",
@@ -610,7 +644,7 @@ const ar: typeof en = {
   tabAsk: "اسأل يومك",
   welcomeTitle: "أهلاً بك",
   welcomeP1:
-    "سجّل مصاريفك ومهامك وملاحظاتك ونومك في ثوانٍ.",
+    "احكي عن يومك: ملاحظة بتحفظ مهامك ومصاريفك وتذكيراتك، والناس والأماكن يلي بتذكرها، وبترجّعلك ياهن وقت تحتاجهن.",
   welcomeP2:
     "كلامك ومبالغك وتسجيلاتك لك وحدك: أنت فقط تراها. من أعطاك الكود يرى أرقاماً عامة فقط (أعداد ونسب واتجاهات).",
   welcomeP3:
@@ -1002,7 +1036,7 @@ const ar: typeof en = {
   noVoiceNotice: "لا يتوفر صوت للقراءة الآلية على هذا الجهاز، لكن تسجيلاتك تُسمع كما هي.",
   playFailed: "تعذّر تشغيل التسجيل الصوتي.",
   askTitle: "اسأل عن يومك",
-  askHelp: "مثال: ماذا فعلت اليوم؟ أو: ما الذي كتبته عن تقرير المبيعات؟",
+  askHelp: "مثلاً: بدي مقاول. شو آكل؟ شو صرفت هالأسبوع؟",
   askPlaceholder: "اكتب سؤالك هنا",
   search: "بحث",
   searching: "جارٍ البحث...",
@@ -1133,6 +1167,40 @@ const ar: typeof en = {
   docLock: "اقفل بوابة الطبيب",
   cyclesLoadFailed: "تعذّر تحميل القائمة.",
   retry: "حاول مرة أخرى",
+  // الذاكرة التانية: ناسي وأماكني
+  tabPeople: "ناسي",
+  peopleTitle: "ناسي وأماكني",
+  peopleHelp: "كل شخص أو مكان بتذكره بملاحظاتك إله ملف صغير هون. أنت بس بتشوفه.",
+  peopleAll: "الكل",
+  peoplePersons: "ناس",
+  peoplePlaces: "أماكن",
+  peopleWishes: "بدي جرّب",
+  peopleEmpty: "لسا ما في شي. اذكر شخص أو مكان بملاحظة، مثلاً: \"سامر قال ماجد مقاول شاطر\".",
+  peopleNoMatch: "ما في شي بهالقائمة لسا.",
+  peopleForget: "انسَ",
+  peopleForgetConfirm: "بدك تنسى هالملف؟ ما بيرجع.",
+  peopleWish: "بدك تجرّبه",
+  peopleTimes: "انذكر {n} مرات",
+  lifeSavedTo: "انضاف لناسك وأماكنك: {names}",
+  listen: "اسمع",
+  stopListen: "وقّف",
+  // طمّني على ذاكرتي
+  checkTitle: "طمّني على ذاكرتي",
+  checkBody: "بيبعت لطبيبك نمط ذاكرتك كيف عم تشتغل، من حكيك اليومي. ولا كلمة من ملاحظاتك بتنبعت.",
+  checkButton: "طمّني على ذاكرتي",
+  checkConfirm: "تبعت نمط ذاكرتك لطبيبك هلّق؟ ملاحظاتك بتضل إلك.",
+  checkSent: "انبعت لطبيبك ({date}).",
+  checkSeeDoctor: "شوف شو بيشوف الطبيب",
+  checkFailed: "ما انبعت. جرّب مرة تانية.",
+  // تقرير الطبيب: علامات الضغط والمزاج بالكلام
+  docShared: "المستخدم كبس \"طمّني على ذاكرتي\": {date}",
+  moodTitle: "علامات ضغط أو مزاج منخفض بالكلام",
+  moodLine: "جمل فيها علامات ضغط أو مزاج منخفض: {b}% بالمرجع، {r}% بآخر 7 أيام.",
+  moodLineAll: "جمل فيها علامات ضغط أو مزاج منخفض: {p}% ({k} من {n}).",
+  moodSame: "قريبة من المرجع، فالضغط سبب أقل احتمالاً لتغيّرات الكلام فوق.",
+  moodUp: "أعلى من المرجع: جزء من تغيّرات الكلام بهالفترة ممكن يكون من الضغط أو التعب.",
+  moodNote: "علامة بالكلمات فقط، مش تشخيص.",
+  moodNone: "لسا ما انقاس.",
 };
 
 export const dict = { en, ar } as const;

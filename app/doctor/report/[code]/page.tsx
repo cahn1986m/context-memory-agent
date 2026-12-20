@@ -59,7 +59,7 @@ const SPEECH_LABEL: Record<SpeechKind, Key> = {
 
 /** علامة بلا أي كلمة من كلام المريض: النوع، وللتكرار عمر المرة الأولى بالأيام */
 type MarkerNoText = { kind: Marker["kind"]; daysAgo?: number };
-type SpeechRow = { dayIndex: number; method: string; markers: MarkerNoText[] };
+type SpeechRow = { dayIndex: number; method: string; markers: MarkerNoText[]; mood: string | null };
 
 /** فحوص الكلام للدورة. null إذا لم يكن الجدول موجوداً بعد على الخادم */
 async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
@@ -67,13 +67,14 @@ async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
     const rows = await prisma.speechCheck.findMany({
       where: { cycleId },
       orderBy: { createdAt: "asc" },
-      select: { dayIndex: true, method: true, markers: true },
+      select: { dayIndex: true, method: true, markers: true, mood: true },
     });
     // الاقتباسات تُرمى هنا فوراً، فلا تصل لأي جزء من صفحة الطبيب
     return rows.map((r) => ({
       dayIndex: r.dayIndex,
       method: r.method,
       markers: parseStored(r.markers).map((m) => ({ kind: m.kind, daysAgo: m.earlier?.daysAgo })),
+      mood: r.mood ?? null,
     }));
   } catch {
     return null;
@@ -323,6 +324,23 @@ export default async function ReportPage({
     voice: voiceRows ?? [],
   });
   const voiceDemo = (voiceRows ?? []).some((v) => v.method === "demo");
+  // علامات ضغط أو مزاج منخفض بالكلمات (stressed/low): نسبة الجمل المقاسة بالمرجع وبآخر 7 أيام. مش تشخيص
+  const mood = (() => {
+    const rows = (speechRows ?? []).filter((x) => x.mood);
+    const sign = (xs: SpeechRow[]) => xs.filter((x) => x.mood === "stressed" || x.mood === "low").length;
+    const pct = (xs: SpeechRow[]) => (xs.length ? Math.round((sign(xs) / xs.length) * 100) : null);
+    const inW = (w: [number, number]) => rows.filter((x) => x.dayIndex >= w[0] && x.dayIndex <= w[1]);
+    const b = c.hasBaseline ? inW(c.baseWin) : [];
+    const r = c.hasBaseline ? inW(c.recentWin) : [];
+    const enough = b.length >= SPEECH_MIN && r.length >= SPEECH_MIN;
+    return {
+      measured: rows.length,
+      allSigns: sign(rows),
+      allPct: pct(rows) ?? 0,
+      base: enough ? pct(b) : null,
+      recent: enough ? pct(r) : null,
+    };
+  })();
   const vcFew = "vcSmall" as Key;
   // أين ظهرت العلامات: أرقام الأيام فقط، بلا أي كلمة من كلام المريض. من آخر 7 أيام إن كان المرجع جاهزاً، وإلا من كل الدورة
   const markerWin = c.hasBaseline ? c.recentWin : ([1, c.today] as [number, number]);
@@ -439,6 +457,11 @@ export default async function ReportPage({
           {cycle.reportSentAt &&
             ` · ${tt("sentOn", { date: cycle.reportSentAt.toLocaleDateString(locale) })}`}
         </p>
+        {cycle.sharedAt && (
+          <p className="inline-block rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-800">
+            🩺 {tt("docShared", { date: cycle.sharedAt.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })}
+          </p>
+        )}
         <p className="text-xs text-stone-500">{tt("reportScope")}</p>
       </header>
 
@@ -542,6 +565,20 @@ export default async function ReportPage({
             {byRules > 0 && <p className="text-xs text-amber-800">{tt("spRules", { n: byRules })}</p>}
           </>
         )}
+        <div className="space-y-1 rounded-xl bg-stone-50 px-4 py-3">
+          <h3 className="text-sm font-medium text-ink">{tt("moodTitle")}</h3>
+          {mood.measured === 0 ? (
+            <p className="text-sm text-stone-500">{tt("moodNone")}</p>
+          ) : mood.base !== null && mood.recent !== null ? (
+            <>
+              <p className="text-sm text-ink">{tt("moodLine", { b: mood.base, r: mood.recent })}</p>
+              <p className="text-xs text-stone-600">{mood.recent - mood.base >= 10 ? tt("moodUp") : tt("moodSame")}</p>
+            </>
+          ) : (
+            <p className="text-sm text-ink">{tt("moodLineAll", { p: mood.allPct, k: mood.allSigns, n: mood.measured })}</p>
+          )}
+          <p className="text-xs text-stone-500">{tt("moodNote")}</p>
+        </div>
         <p className="text-xs text-stone-500">{tt("spNote")}</p>
       </section>
 

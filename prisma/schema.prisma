@@ -27,6 +27,7 @@ model Cycle {
   pinFails       Int       @default(0)
   pinLockedUntil DateTime?
   pinResetAt     DateTime? // متى أعاد الطبيب ضبط الرقم، ليُخبَر المريض
+  sharedAt       DateTime? // آخر مرة كبس المستخدم "طمّني على ذاكرتي" وبعت ملخص النمط لطبيبه (بلا أي نص)
   createdAt    DateTime  @default(now())
 
   // خطة المتابعة التي يختارها الطبيب: وحدات مفعّلة، ومدة، وملاحظة توجيهية قصيرة
@@ -42,6 +43,47 @@ model Cycle {
   speechChecks   SpeechCheck[]
   voiceChecks    VoiceCheck[]
   pushSubs       PushSub[]
+  lifeItems      LifeItem[]
+  lifeMentions   LifeMention[]
+}
+
+// ذاكرة المستخدم التانية: كل شخص أو مكان أو خدمة ذكرها بملاحظاته، مع ملف صغير. خاصة بالمستخدم، ما بتنبعت لحدا
+model LifeItem {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  kind      String   // person | place | service
+  name      String
+  key       String   // الاسم مطبّع للمطابقة
+  role      String?  // مقاول، مطعم، دكتورة أسنان، صديق...
+  sentiment String   @default("neutral") // good | bad | mixed | neutral (من آخر التجارب)
+  wish      Boolean  @default(false) // قال بدو يجرّبه أو يزوره، ولسا ما جرّبه
+  lastAt    DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  mentions LifeMention[]
+
+  @@unique([cycleId, key])
+  @@index([cycleId, lastAt])
+}
+
+// مرة واحدة انذكر فيها الشخص أو المكان: شو صار، ومين حكى عنه، ومنيح ولا مزعج
+model LifeMention {
+  id        String   @id @default(cuid())
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      LifeItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  entryId   String?
+  entry     Entry?   @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  dayIndex  Int
+  what      String   // شو صار، جملة قصيرة بلغة المستخدم
+  saidBy    String?  // إذا حدا تاني حكاله ("سامر")
+  sentiment String   @default("neutral")
+  createdAt DateTime @default(now())
+
+  @@index([itemId, createdAt])
+  @@index([cycleId])
 }
 
 // اشتراك إشعارات الهاتف (Web Push) لجهاز واحد للمستخدم. لا نص فيه، مفاتيح التشفير فقط
@@ -119,6 +161,7 @@ model Entry {
   transactions Transaction[]
   speechChecks SpeechCheck[]
   voiceChecks  VoiceCheck[]
+  lifeMentions LifeMention[]
 }
 
 // فحص علامات الذاكرة في جملة واحدة قالها أو كتبها المريض (تكرار، بحث عن كلمة، لخبطة تاريخ، جملة مقطوعة).
@@ -133,6 +176,7 @@ model SpeechCheck {
   source    String   @default("text") // voice | text
   method    String   // claude | rules
   markers   Json     @default("[]")
+  mood      String?  // علامات بالكلام فقط (مش تشخيص): calm | stressed | low | positive | neutral
   createdAt DateTime @default(now())
 
   @@index([cycleId, dayIndex])

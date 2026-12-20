@@ -7,6 +7,11 @@ import { t, parseLang } from "@/lib/i18n";
 import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, topicOf, txMatches } from "@/lib/askIntent";
 import { todayPlan, dayTally } from "@/lib/daycycle";
 import { formatRemind } from "@/lib/remindTime";
+import { loadLife, filesText } from "@/lib/lifeStore";
+import { answerFromLife, LIFE_MODEL } from "@/lib/lifeAi";
+import { localLifeAnswer, itemLine, kindLabel, agoText, type LifeItemLite } from "@/lib/life";
+import { recordUsage } from "@/lib/usage";
+import { claudeCost } from "@/lib/pricing";
 
 // أسئلة متابعة: يبحث في ملاحظات المريض ويعيد ما يشبه سؤاله (عربي وإنجليزي)
 export async function POST(req: NextRequest) {
@@ -67,6 +72,39 @@ export async function POST(req: NextRequest) {
       createdAt: x.createdAt.toISOString(),
     }));
     return NextResponse.json({ answer, items });
+  }
+
+  // من حياتك: "بدي مقاول"، "شو آكل؟"، "مين الدكتورة يلي...": الجواب من ملفات الناس والأماكن
+  const life = await loadLife(cycle.id, 120);
+  if (life.length) {
+    const toItems = (xs: LifeItemLite[]) =>
+      xs.map((it) => ({
+        id: it.id,
+        dayIndex: 0,
+        label: `${kindLabel(it.kind, lang)} · ${agoText(it.lastAt, now, lang)}`,
+        text: itemLine(it, lang),
+        createdAt: it.lastAt.toISOString(),
+      }));
+    const call = await answerFromLife(question, filesText(life, now), life.length, lang);
+    if (call.usage) {
+      await recordUsage({
+        provider: "anthropic",
+        model: LIFE_MODEL,
+        kind: "lifeAsk",
+        inputTokens: call.usage.inputTokens,
+        outputTokens: call.usage.outputTokens,
+        costUsd: claudeCost(call.usage.inputTokens, call.usage.outputTokens),
+      });
+    }
+    if (call.result?.relevant && call.result.answer) {
+      const used = call.result.files.map((n) => life[n - 1]).filter(Boolean);
+      return NextResponse.json({ answer: call.result.answer, items: toItems(used), from: "life" });
+    }
+    if (!call.result) {
+      // بلا Claude: جواب بالقواعد من الأدوار والتجارب
+      const local = localLifeAnswer(question, life, lang);
+      if (local) return NextResponse.json({ answer: local.answer, items: toItems(local.picked), from: "life" });
+    }
   }
 
   const q = normalizeAr(question);

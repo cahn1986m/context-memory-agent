@@ -14,6 +14,7 @@ import { formatRemind } from "@/lib/remindTime";
 import { todayPlan, dayTally, eveningMessage, planSpeech, type PlanTask } from "@/lib/daycycle";
 import { uaeDayStart, uaeHour } from "@/lib/day";
 import { catName } from "@/lib/askIntent";
+import { agoText as lifeAgo, sentimentLabel as sentimentLabelUi } from "@/lib/life";
 
 // واجهة المريض: مساعد يومي حر للحسابات والمهام والملاحظات. لا درجات ولا اختبارات ولا مؤشرات
 type Entry = {
@@ -42,6 +43,8 @@ type Tx = {
 };
 type Me = {
   consented: boolean;
+  sharedAt: string | null;
+  demoCode: string | null;
   status: string;
   dayIndex: number;
   totalDays: number;
@@ -51,7 +54,7 @@ type Me = {
   entries: Entry[];
   transactions: Tx[];
 };
-type Tab = "today" | "log" | "ask";
+type Tab = "today" | "log" | "people" | "ask";
 
 /** مهام المستخدم بالشكل الذي تفهمه دوال دورة اليوم */
 function planTasks(me: Me): PlanTask[] {
@@ -161,6 +164,7 @@ function PatientInner() {
     const tabs: [Tab, string][] = [
       ["today", tt("tabHome")],
       ["log", tt("tabLog")],
+      ["people", tt("tabPeople")],
       ["ask", tt("tabAsk")],
     ];
     body = (
@@ -202,6 +206,8 @@ function PatientInner() {
           <HomeTab me={me} onSaved={load} />
         ) : tab === "log" ? (
           <LogTab me={me} onSaved={load} />
+        ) : tab === "people" ? (
+          <PeopleTab />
         ) : (
           <AskTab />
         )}
@@ -528,6 +534,182 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
       )}
       {section === "money" && <MoneyCard me={me} onSaved={onSaved} />}
       {section === "tasks" && <TasksCard me={me} onSaved={onSaved} />}
+
+      <CheckMemoryCard me={me} onSaved={onSaved} />
+    </div>
+  );
+}
+
+/** "طمّني على ذاكرتي": زر صغير بآخر الصفحة، بيبعت نمط الذاكرة للطبيب بلا أي كلمة من الملاحظات */
+function CheckMemoryCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
+  const { lang, tt } = useT();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sentAt, setSentAt] = useState<string | null>(me.sharedAt);
+  useEffect(() => setSentAt(me.sharedAt), [me.sharedAt]);
+
+  async function send() {
+    if (!window.confirm(tt("checkConfirm"))) return;
+    setBusy(true);
+    setErr(null);
+    const res = await fetch("/api/patient/share", { method: "POST" }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) {
+      setErr(tt("checkFailed"));
+      return;
+    }
+    const d = await res.json().catch(() => ({}));
+    setSentAt(typeof d.sharedAt === "string" ? d.sharedAt : new Date().toISOString());
+    onSaved();
+  }
+
+  const when = sentAt
+    ? new Date(sentAt).toLocaleString(lang === "ar" ? "ar" : "en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : null;
+  return (
+    <section className="rounded-2xl border border-stone-200 bg-white/70 p-4 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-stone-600">{tt("checkBody")}</p>
+        <button className="btn-ghost shrink-0 px-3 py-2 text-sm" onClick={send} disabled={busy}>
+          🩺 {tt("checkButton")}
+        </button>
+      </div>
+      {when && (
+        <p className="mt-2 text-xs text-sage-700">
+          ✓ {tt("checkSent", { date: when })}
+          {me.demoCode && (
+            <>
+              {" · "}
+              <a className="underline underline-offset-2" href={`/doctor/report/${me.demoCode}?lang=${lang}`}>
+                {tt("checkSeeDoctor")}
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {err && <p className="mt-2 text-xs text-rose-700">{err}</p>}
+    </section>
+  );
+}
+
+type LifeMentionView = { what: string; saidBy: string | null; sentiment: string; createdAt: string };
+type LifeItemView = {
+  id: string;
+  kind: string;
+  name: string;
+  role: string | null;
+  sentiment: string;
+  wish: boolean;
+  lastAt: string;
+  mentions: LifeMentionView[];
+};
+type PeopleFilter = "all" | "person" | "place" | "wish";
+
+/** ناسي وأماكني: ملف صغير لكل شخص ومكان انذكر بالملاحظات */
+function PeopleTab() {
+  const { lang, tt } = useT();
+  const [items, setItems] = useState<LifeItemView[] | null>(null);
+  const [filter, setFilter] = useState<PeopleFilter>("all");
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/patient/life", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d) => alive && setItems(Array.isArray(d.items) ? d.items : []))
+      .catch(() => alive && setItems([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function forget(id: string) {
+    if (!window.confirm(tt("peopleForgetConfirm"))) return;
+    setItems((prev) => (prev ?? []).filter((x) => x.id !== id));
+    await fetch(`/api/patient/life/${id}`, { method: "DELETE" }).catch(() => null);
+  }
+
+  const now = Date.now();
+  const ago = (iso: string) => lifeAgo(new Date(iso), new Date(now), lang);
+  const shown = (items ?? []).filter((it) =>
+    filter === "all" ? true : filter === "wish" ? it.wish : filter === "person" ? it.kind === "person" : it.kind !== "person",
+  );
+  const filters: [PeopleFilter, string][] = [
+    ["all", tt("peopleAll")],
+    ["person", tt("peoplePersons")],
+    ["place", tt("peoplePlaces")],
+    ["wish", tt("peopleWishes")],
+  ];
+  const tone = (s: string) =>
+    s === "good" ? "bg-sage-100 text-sage-700" : s === "bad" ? "bg-rose-100 text-rose-700" : s === "mixed" ? "bg-amber-100 text-amber-800" : "";
+  const icon = (k: string) => (k === "person" ? "👤" : k === "service" ? "🛠️" : "📍");
+
+  return (
+    <div className="space-y-4">
+      <section className="card space-y-2">
+        <h2 className="font-medium text-sage-700">{tt("peopleTitle")}</h2>
+        <p className="text-sm text-stone-500">{tt("peopleHelp")}</p>
+      </section>
+      <nav className="flex gap-2 rounded-2xl bg-stone-100 p-1">
+        {filters.map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setFilter(key)}
+            className={`flex-1 rounded-xl px-2 py-2 text-sm transition ${filter === key ? "bg-white text-sage-700 shadow-sm" : "text-stone-600 hover:text-ink"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {items === null ? (
+        <p className="py-10 text-center text-stone-500">{tt("loading")}</p>
+      ) : items.length === 0 ? (
+        <p className="card text-sm text-stone-500">{tt("peopleEmpty")}</p>
+      ) : shown.length === 0 ? (
+        <p className="card text-sm text-stone-500">{tt("peopleNoMatch")}</p>
+      ) : (
+        <ul className="space-y-3">
+          {shown.map((it) => {
+            const label = sentimentLabelUi(it.sentiment, lang);
+            const isOpen = open === it.id;
+            const list = isOpen ? it.mentions : it.mentions.slice(0, 2);
+            return (
+              <li key={it.id} className="card space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-lg">{icon(it.kind)}</span>
+                  <span className="font-medium text-ink">{it.name}</span>
+                  {it.role && <span className="text-sm text-stone-500">· {it.role}</span>}
+                  {label && <span className={`rounded-full px-2 py-0.5 text-xs ${tone(it.sentiment)}`}>{label}</span>}
+                  {it.wish && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">⭐ {tt("peopleWish")}</span>}
+                  <span className="ms-auto text-xs text-stone-400">{ago(it.lastAt)}</span>
+                </div>
+                <ul className="space-y-1 text-sm text-stone-700">
+                  {list.map((m, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className={m.sentiment === "bad" ? "text-rose-600" : m.sentiment === "good" ? "text-sage-600" : "text-stone-400"}>•</span>
+                      <span className="min-w-0 flex-1">
+                        {m.what}
+                        {m.saidBy && <span className="text-stone-500"> · {lang === "ar" ? `حسب ${m.saidBy}` : `${m.saidBy} said`}</span>}
+                        <span className="text-xs text-stone-400"> · {ago(m.createdAt)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex items-center gap-4 text-xs">
+                  {it.mentions.length > 2 && (
+                    <button className="text-sage-700 underline underline-offset-2" onClick={() => setOpen(isOpen ? null : it.id)}>
+                      {isOpen ? tt("dismiss") : tt("peopleTimes", { n: it.mentions.length })}
+                    </button>
+                  )}
+                  <button className="ms-auto text-rose-700 underline underline-offset-2" onClick={() => forget(it.id)}>
+                    {tt("peopleForget")}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -631,7 +813,7 @@ type ResultItem = {
   person: string | null;
   timing: string | null;
 };
-type SaveResult = { text: string; rawTranscript: string | null; items: ResultItem[]; via: ResultVia; reply: string | null };
+type SaveResult = { text: string; rawTranscript: string | null; items: ResultItem[]; via: ResultVia; reply: string | null; life: string[] };
 
 /** بطاقة النتيجة بعد الحفظ: النص المعتمد، والتصنيف، والتفاصيل، مع تصحيح سريع أو حذف */
 function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDismiss: () => void; onSaved: () => void }) {
@@ -645,6 +827,8 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
   }, [result]);
 
   const viaLabel = result.via === "stt" ? tt("viaStt") : tt("viaTyped");
+  // أول سطر من الرد = شو انحفظ، والباقي = تذكير لحاله عن شخص أو مكان معروف
+  const [replyHead, ...recall] = (result.reply ?? "").split("\n").filter(Boolean);
   const urlOf = (it: ResultItem) => (it.type === "entry" ? `/api/patient/entries/${it.id}` : `/api/patient/transactions/${it.id}`);
 
   function labelOf(it: ResultItem) {
@@ -709,13 +893,21 @@ function ResultCard({ result, onDismiss, onSaved }: { result: SaveResult; onDism
     <div className="space-y-3 rounded-xl border-2 border-sage-300 bg-sage-50 p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-base font-semibold text-sage-700">✓ {result.reply ?? tt("savedResult")}</p>
+          <p className="text-base font-semibold text-sage-700">✓ {replyHead ?? tt("savedResult")}</p>
           <p className="text-xs text-stone-500">{viaLabel}</p>
         </div>
         <button className="text-xs text-stone-500 hover:text-ink" onClick={onDismiss}>
           {tt("dismiss")}
         </button>
       </div>
+      {recall.map((line) => (
+        <p key={line} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          💡 {line}
+        </p>
+      ))}
+      {result.life.length > 0 && (
+        <p className="text-xs text-stone-500">{tt("lifeSavedTo", { names: result.life.join(lang === "ar" ? "، " : ", ") })}</p>
+      )}
       {result.rawTranscript && result.rawTranscript !== result.text && (
         <p className="text-xs text-stone-500">
           {tt("rawTranscript")}: <span className="italic text-stone-600">{result.rawTranscript}</span>
@@ -869,6 +1061,7 @@ function SmartInput({
         items: d.result?.items ?? [],
         via,
         reply: typeof d.reply === "string" ? d.reply : null,
+        life: Array.isArray(d.result?.life) ? d.result.life : [],
       });
       if (forTomorrow) onTomorrowSaved?.();
       // نمسح المربع بس إذا لسا فيه نفس النص اللي انحفظ،
@@ -1501,31 +1694,65 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
-type AskItem = { dayIndex: number; text: string; createdAt: string };
+type AskItem = { id?: string; dayIndex: number; label?: string; text: string; createdAt: string };
 
 function AskTab() {
   const { lang, tt } = useT();
   const [question, setQuestion] = useState("");
-  const [result, setResult] = useState<{ answer: string; items: AskItem[] } | null>(null);
+  const [result, setResult] = useState<{ answer: string; items: AskItem[]; from?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function ask(e: React.FormEvent) {
-    e.preventDefault();
+  async function run(q: string) {
+    if (!q.trim()) return;
     setBusy(true);
     setError(null);
+    stopSpeaking();
+    setSpeaking(false);
     const res = await fetch("/api/patient/ask", {
       method: "POST",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ question, lang }),
-    });
+      body: JSON.stringify({ question: q, lang }),
+    }).catch(() => null);
     setBusy(false);
-    if (res.ok) {
+    if (res?.ok) {
       setResult(await res.json());
     } else {
-      const d = await res.json().catch(() => ({}));
+      const d = res ? await res.json().catch(() => ({})) : {};
       setError(errText(lang, d.error, "errAskEmpty"));
     }
+  }
+
+  function ask(e: React.FormEvent) {
+    e.preventDefault();
+    run(question);
+  }
+
+  // اسأل بصوتك: نفرّغ الصوت ونسأل فوراً
+  async function handleRecording(blob: Blob, mime: string) {
+    setError(null);
+    setTranscribing(true);
+    const { text, error: err } = await transcribeAudio(blob, mime, lang);
+    setTranscribing(false);
+    if (!text) {
+      setError(errText(lang, err, "transcribeFailed"));
+      return;
+    }
+    setQuestion(text);
+    run(text);
+  }
+
+  function listen() {
+    if (!result) return;
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    const ok = speakText(result.answer, lang, () => setSpeaking(false));
+    setSpeaking(ok);
   }
 
   return (
@@ -1533,24 +1760,34 @@ function AskTab() {
       <form onSubmit={ask} className="card space-y-4">
         <h2 className="font-medium">{tt("askTitle")}</h2>
         <p className="text-sm text-stone-500">{tt("askHelp")}</p>
-        <input
-          className="input"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder={tt("askPlaceholder")}
-        />
+        <div className="flex items-center gap-3">
+          <input
+            className="input flex-1"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={tt("askPlaceholder")}
+          />
+          <VoiceButton lang={lang} busy={busy || transcribing} onAudio={handleRecording} />
+        </div>
         {error && <p className="text-sm text-rose-700">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy || !question.trim()}>
-          {busy ? tt("searching") : tt("search")}
+        <button className="btn-primary w-full" disabled={busy || transcribing || !question.trim()}>
+          {busy || transcribing ? tt("searching") : tt("search")}
         </button>
       </form>
 
       {result && (
         <div className="card space-y-3">
-          <p className="text-stone-700">{result.answer}</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-stone-700">{result.answer}</p>
+            {hasVoiceFor(lang) !== false && (
+              <button type="button" onClick={listen} className="btn-ghost shrink-0 px-3 py-1 text-xs">
+                {speaking ? tt("stopListen") : tt("listen")}
+              </button>
+            )}
+          </div>
           {result.items.map((it) => (
-            <div key={it.createdAt} className="rounded-xl bg-stone-50 px-4 py-3 text-sm">
-              <p className="mb-1 text-xs text-stone-500">{tt("dayLabel", { day: it.dayIndex })}</p>
+            <div key={it.id ?? it.createdAt} className="rounded-xl bg-stone-50 px-4 py-3 text-sm">
+              <p className="mb-1 text-xs text-stone-500">{it.label ?? tt("dayLabel", { day: it.dayIndex })}</p>
               {it.text}
             </div>
           ))}

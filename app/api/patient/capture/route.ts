@@ -15,6 +15,8 @@ import { parseRemindAt, remindFromClock, remindOnDay, formatRemind } from "@/lib
 import { isPlannedPayment, plannedTaskText } from "@/lib/plannedPay";
 import { buildReply } from "@/lib/reply";
 import { uaeDayStart } from "@/lib/day";
+import { extractLife, LIFE_MODEL, type LifeExtract } from "@/lib/lifeAi";
+import { loadLife, knownList, saveLife, recallLines } from "@/lib/lifeStore";
 
 export const maxDuration = 60;
 
@@ -174,12 +176,27 @@ export async function POST(req: NextRequest) {
     prior = recent.reverse().map((e) => ({ text: e.text, daysAgo: day - e.dayIndex }));
   }
 
+  // الملفات المعروفة (ناس وأماكن): حتى نعرف إذا الجملة بتذكر حدا منعرفه، ونطلّع سطر التذكير
+  const known = checkMarkers ? await loadLife(cycle.id, 60) : [];
+
   // Claude أولاً (يصحح النص ويفصل العناصر)، وإلا القواعد المحلية. لا يُعرض أي خطأ من الذكاء للمستخدم.
-  // فحص العلامات يجري بالتوازي فلا يزيد وقت الانتظار
-  const [call, markerCall] = await Promise.all([
+  // فحص العلامات وطلعة الناس والأماكن بيجروا بالتوازي فما بيزيدوا وقت الانتظار
+  const [call, markerCall, lifeCall] = await Promise.all([
     understandWithClaude(text, { forTomorrow }),
     checkMarkers ? detectMarkers(markerText, prior) : Promise.resolve<MarkerCall | null>(null),
+    checkMarkers ? extractLife(text, knownList(known)) : Promise.resolve({ result: null, usage: null }),
   ]);
+  if (lifeCall.usage) {
+    await recordUsage({
+      provider: "anthropic",
+      model: LIFE_MODEL,
+      kind: "life",
+      inputTokens: lifeCall.usage.inputTokens,
+      outputTokens: lifeCall.usage.outputTokens,
+      costUsd: claudeCost(lifeCall.usage.inputTokens, lifeCall.usage.outputTokens),
+    });
+  }
+  const life: LifeExtract | null = lifeCall.result;
   if (markerCall?.usage) {
     await recordUsage({
       provider: "anthropic",
@@ -313,6 +330,7 @@ export async function POST(req: NextRequest) {
           source,
           method: markerCall.method,
           markers: markerCall.markers,
+          mood: life?.mood ?? null,
         },
       });
     } catch {
@@ -350,6 +368,11 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // الذاكرة التانية: سطر التذكير من التجارب السابقة (قبل الحفظ)، ثم حفظ الناس والأماكن الجديدة
+  const recall = recallLines(`${corrected} ${raw ?? ""}`, known, life, lang, now);
+  const touched = await saveLife(cycle.id, entryIds[0] ?? null, day, life, known);
+  const lifeNames = (life?.items ?? []).map((f) => (f.known ? known[f.known - 1]?.name ?? f.name : f.name)).slice(0, 4);
+
   // الرد الفوري: شو انحفظ، ومتى التذكير، وكم صرف اليوم (بالدرهم، من بداية يوم الإمارات)
   let todaySpendAed = 0;
   try {
@@ -374,7 +397,13 @@ export async function POST(req: NextRequest) {
     expenses: plan.transactions.filter((t) => t.kind === "expense"),
     incomes: plan.transactions.filter((t) => t.kind === "income"),
     todaySpendAed,
+    recall,
   });
 
-  return NextResponse.json({ ok: true, created, reply, result: { text: corrected, rawTranscript: raw, items } });
+  return NextResponse.json({
+    ok: true,
+    created,
+    reply,
+    result: { text: corrected, rawTranscript: raw, items, life: touched.length ? lifeNames : [] },
+  });
 }
