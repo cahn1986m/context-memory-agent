@@ -148,7 +148,9 @@ export async function extractLife(text: string, known: KnownLite[]): Promise<{ r
 // ===== الجواب من حياة المستخدم =====
 
 const ANSWER_PROMPT = `You are the user's second memory. The user asks a question; you answer ONLY from their own memory files below (people, places, services they mentioned in past notes, with what happened and who said it).
-- Answer in the language given ("ar" = Arabic, friendly Levantine; "en" = English), 1 to 3 short sentences, speaking to the user ("you").
+- Answer in the language given, speaking to the user ("you"), in at most 2 short sentences, with no dashes.
+  "ar" = spoken Syrian/Levantine Arabic as in Damascus (e.g. "منيح"، "بس"، "هيك"، "انتبه من"، "حكالك"، "كان معك")، never Egyptian or Gulf words (no "كويس"، "ميعاد"، "زين"). Keep people's and places' names exactly as written in the files.
+  "en" = plain, friendly English.
 - Recommend what went well or what they wanted to try; warn about bad experiences when relevant (e.g. asking for a contractor: suggest the one a friend praised, warn about the one who was late). Mention who said it when that matters.
 - Never invent people, places, facts or opinions that are not in the files. Do not give general advice.
 - If no file answers the question, set relevant to false.
@@ -162,7 +164,7 @@ const ANSWER_TOOL = {
     properties: {
       relevant: { type: "boolean" },
       answer: { type: "string" },
-      files: { type: "array", items: { type: "integer" }, maxItems: 4, description: "Numbers of the files used, best first." },
+      files: { type: "array", items: { type: "integer" }, maxItems: 3, description: "Numbers of only the files your answer talks about, best first." },
     },
     required: ["relevant"],
   },

@@ -58,8 +58,12 @@ export function buildReply(r: ReplyInput): string {
         : `Saved ${untimed} task${untimed > 1 ? "s" : ""}.`,
     );
   }
-  for (const t of timed.slice(0, 2)) {
-    parts.push(ar ? `رح ذكّرك ${t.when}.` : `I'll remind you ${t.when}.`);
+  // مهام بنفس الوقت: سطر واحد ("رح ذكّرك بمهمتين بكرا الساعة 10")
+  const byWhen = new Map<string, number>();
+  for (const t of timed) byWhen.set(t.when as string, (byWhen.get(t.when as string) ?? 0) + 1);
+  for (const [when, n] of [...byWhen.entries()].slice(0, 2)) {
+    if (n === 1) parts.push(ar ? `رح ذكّرك ${when}.` : `I'll remind you ${when}.`);
+    else parts.push(ar ? `رح ذكّرك ${countAr(n, "بمهمة", "بمهمتين", "مهام")} ${when}.` : `I'll remind you of ${n} tasks ${when}.`);
   }
   if (r.expenses.length) {
     parts.push(ar ? `سجّلت مصروف ${sumOf(r.expenses, "ar")}.` : `Saved an expense of ${sumOf(r.expenses, "en")}.`);

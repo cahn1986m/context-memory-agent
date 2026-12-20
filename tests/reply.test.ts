@@ -40,3 +40,10 @@ test("note only and plan for tomorrow", () => {
   );
   assert.equal(buildReply({ ...base, lang: "ar", tasks: [{ text: "a", when: null }, { text: "b", when: null }] }), "سجّلت مهمتين.");
 });
+
+test("two tasks at the same time give one reminder line", () => {
+  const r = buildReply({ lang: "en", tasks: [{ text: "a", when: "tomorrow at 10:00 am" }, { text: "b", when: "tomorrow at 10:00 am" }], notes: 0, expenses: [], incomes: [], todaySpendAed: 0 });
+  assert.equal(r, "I'll remind you of 2 tasks tomorrow at 10:00 am.");
+  const ar = buildReply({ lang: "ar", tasks: [{ text: "a", when: "بكرا الساعة 10:00 الصبح" }, { text: "b", when: "بكرا الساعة 10:00 الصبح" }], notes: 0, expenses: [], incomes: [], todaySpendAed: 0 });
+  assert.equal(ar, "رح ذكّرك بمهمتين بكرا الساعة 10:00 الصبح.");
+});
