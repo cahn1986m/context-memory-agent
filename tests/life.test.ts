@@ -104,3 +104,17 @@ test("agoText", () => {
   assert.equal(agoText(ago(14), now, "ar"), "قبل أسبوعين");
   assert.equal(agoText(ago(60), now, "en"), "2 months ago");
 });
+
+test("isFamily: family words, not friends", async () => {
+  const { isFamily } = await import("../lib/life.ts");
+  assert.equal(isFamily("مرتي الزوجة"), true);
+  assert.equal(isFamily("Omar son"), true);
+  assert.equal(isFamily("Samer friend"), false);
+  assert.equal(isFamily("Abu Khaled contractor"), false);
+});
+
+test("isFamily ignores words that only contain a family word", async () => {
+  const { isFamily } = await import("../lib/life.ts");
+  assert.equal(isFamily("ابنية المكتب"), false);
+  assert.equal(isFamily("الزوجة"), true);
+});

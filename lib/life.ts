@@ -228,6 +228,18 @@ export function localLifeAnswer(question: string, items: LifeItemLite[], lang: "
   return { answer: parts.join(" "), picked };
 }
 
+// كلمات العيلة: ما منعطيها "منيح" أو "مزعج". كلمة كاملة بس (حتى "ابني" ما تطابق "ابنية")
+const FAMILY = new Set(
+  [
+    "مرتي", "زوجتي", "زوجي", "جوزي", "مراتي", "الزوجه", "الزوج", "امي", "ابي", "بابا", "ماما", "اخي", "اختي", "خيي", "ابني", "بنتي",
+    "ولادي", "عيلتي", "حماتي", "حماي", "والدي", "والدتي", "ابن", "بنت", "اخ", "اخت",
+    "wife", "husband", "mother", "father", "mom", "dad", "son", "daughter", "brother", "sister", "kids", "kid", "children",
+  ].map((w) => normText(w)),
+);
+export function isFamily(text: string): boolean {
+  return normText(text).split(" ").some((w) => FAMILY.has(w) || FAMILY.has(w.replace(/^ال/, "")));
+}
+
 /** تصنيف ثابت للعرض */
 export function kindLabel(kind: string, lang: "ar" | "en"): string {
   const ar: Record<string, string> = { person: "شخص", place: "مكان", service: "خدمة" };

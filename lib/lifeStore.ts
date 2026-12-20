@@ -1,7 +1,7 @@
 // حفظ وقراءة ملفات الناس والأماكن. كل شي ملفوف بـ try/catch: إذا الجداول مش موجودة، التطبيق بيكمل عادي.
 
 import { prisma } from "./db";
-import { nameKey, sentimentOf, findMentioned, recallLine, agoText, type LifeItemLite } from "./life";
+import { nameKey, sentimentOf, findMentioned, recallLine, agoText, isFamily, type LifeItemLite } from "./life";
 import type { LifeExtract } from "./lifeAi";
 
 const MAX_KNOWN = 60;
@@ -53,6 +53,8 @@ export async function saveLife(
   for (const f of found.items) {
     // "بدي جرّبه" بتخص المكان أو الخدمة، مش الشخص يلي حكى عنه
     if (f.kind === "person") f.wish = null;
+    // العيلة ما منحكم عليها: لا منيح ولا مزعج
+    if (f.kind === "person" && isFamily(`${f.name} ${f.role ?? ""}`)) f.sentiment = "neutral";
     try {
       const fromIndex = f.known ? known[f.known - 1] : undefined;
       const key = fromIndex?.key ?? nameKey(f.name);

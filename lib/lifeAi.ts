@@ -45,9 +45,11 @@ const EXTRACT_PROMPT = `You read one short daily voice/diary note from a user an
 The note may be Arabic (often Levantine/Gulf dialect), English, or mixed.
 - "name": write it exactly as it appears in the note, in the same script and spelling (an Arabic name stays in Arabic letters, e.g. "بيت الفحم", never "Bayt Al Fahm"). For a known item, reuse its name from the list.
 - Include: named people ("Samer", "Abu Khaled", "Dr. Lina") or clearly identified ones ("my contractor", "my dentist"); places such as restaurants, cafes, shops, clinics, garages, malls, trip destinations; services or businesses.
-- Do NOT include: the user, generic words with no identity ("someone", "the office", "home", "work"), the app itself, money amounts as items.
+- Do NOT include: the user, generic words with no identity ("someone", "the office", "home", "work"), the app itself, money amounts as items, or objects and belongings (a car, phone, house, money, a project). A "place" is somewhere the user can go (a restaurant, shop, park, city, clinic).
+- Family members (wife, husband, children, parents, siblings, e.g. "مرتي", "زوجتي", "ابني", "أمي"): sentiment is always "neutral". Never judge family, even after an argument.
+- "what" must come only from the words about THIS item. A note can hold several unrelated topics: never attach one topic to another item.
 - If a listed known item is the same person/place (same name, a nickname, or a clear reference), set "known" to its number and reuse its name.
-- "what": what happened or what was said about this item, in ONE short phrase in the SAME language as the note (max 15 words), from the note only. Never invent.
+- "what": what happened or what was said about this item, in ONE short phrase in the SAME language as the note (max 15 words), from the note only, in the user's own voice (first person, "I", "أنا"). Never invent.
 - "said_by": if someone else told the user about this item (e.g. "Samer said he suffered with him"), the name of that person; else omit.
 - "sentiment": the experience with this item in this note: good, bad, mixed, or neutral (plain fact, appointment, plan).
 - "wish": "want" if the user says they want to try/visit/go to it later; "done" if they say they just tried/visited it; else omit.

@@ -7,7 +7,7 @@ import { LangToggle } from "@/components/LangToggle";
 import { InstallButton, PushCard } from "@/components/AppSetup";
 import { useLang } from "@/lib/useLang";
 import { t, errText, type Key, type Lang } from "@/lib/i18n";
-import { hasVoiceFor, speakText, stopSpeaking } from "@/lib/speech";
+import { speakNice, stopSpeaking } from "@/lib/speech";
 import { sentenceFor, summarize } from "@/lib/summary";
 import { FOCUS_ROUNDS, REACTION_MAX_MS, REACTION_MIN_MS } from "@/lib/focus";
 import { formatRemind } from "@/lib/remindTime";
@@ -736,7 +736,7 @@ function DayPlanCard({ me }: { me: Me }) {
       return;
     }
     setSpeaking(true);
-    speakText(planSpeech(lang, plan, spent), lang, () => setSpeaking(false));
+    speakNice(planSpeech(lang, plan, spent), lang, () => setSpeaking(false));
   }
 
   return (
@@ -1487,7 +1487,7 @@ function TasksCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
       notes.length ? summarize(notes, tt("summaryNotes"), lang) : "",
     ].filter(Boolean);
     setSpeaking(true);
-    speakText(sentences.join(" "), lang, () => setSpeaking(false));
+    speakNice(sentences.join(" "), lang, () => setSpeaking(false));
   }
 
   return (
@@ -1556,7 +1556,6 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (hasVoiceFor(lang) === false) setNotice(t(lang, "noVoiceNotice"));
     return () => {
       stopSpeaking();
       audioRef.current?.pause();
@@ -1583,7 +1582,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
     stopAll();
     setNotice(null);
     setPlaying(key);
-    speakText(text, lang, () => setPlaying(null));
+    speakNice(text, lang, () => setPlaying(null));
   }
 
   function playRecording(e: Entry) {
@@ -1751,7 +1750,7 @@ function AskTab() {
       setSpeaking(false);
       return;
     }
-    const ok = speakText(result.answer, lang, () => setSpeaking(false));
+    const ok = speakNice(result.answer, lang, () => setSpeaking(false));
     setSpeaking(ok);
   }
 
@@ -1779,11 +1778,9 @@ function AskTab() {
         <div className="card space-y-3">
           <div className="flex items-start justify-between gap-3">
             <p className="text-stone-700">{result.answer}</p>
-            {hasVoiceFor(lang) !== false && (
-              <button type="button" onClick={listen} className="btn-ghost shrink-0 px-3 py-1 text-xs">
-                {speaking ? tt("stopListen") : tt("listen")}
-              </button>
-            )}
+            <button type="button" onClick={listen} className="btn-ghost shrink-0 px-3 py-1 text-xs">
+              {speaking ? tt("stopListen") : tt("listen")}
+            </button>
           </div>
           {result.items.map((it) => (
             <div key={it.id ?? it.createdAt} className="rounded-xl bg-stone-50 px-4 py-3 text-sm">

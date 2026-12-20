@@ -3,7 +3,7 @@
 
 import { prisma } from "./db";
 import { DAY_MS } from "./cycle";
-import { nameKey, sentimentOf } from "./life";
+import { nameKey, sentimentOf, isFamily } from "./life";
 
 type M = { d: number; what: string; s: "good" | "bad" | "mixed" | "neutral"; by?: string };
 type I = { kind: "person" | "place" | "service"; name: string; role: string; wish?: boolean; m: M[] };
@@ -97,7 +97,7 @@ export async function seedDemoLife(cycleId: string, startedAt: Date, now = new D
           key: nameKey(it.name),
           role: it.role,
           wish: !!it.wish,
-          sentiment: sentimentOf(ms.map((m) => ({ sentiment: m.s, createdAt: m.at }))),
+          sentiment: isFamily(`${it.name} ${it.role}`) ? "neutral" : sentimentOf(ms.map((m) => ({ sentiment: m.s, createdAt: m.at }))),
           lastAt,
           createdAt: ms[0].at,
         },

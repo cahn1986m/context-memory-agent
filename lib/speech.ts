@@ -43,8 +43,53 @@ export function speakText(text: string, lang: Lang, onEnd?: () => void): boolean
   return true;
 }
 
+let current: HTMLAudioElement | null = null;
+let ticket = 0;
+
 export function stopSpeaking() {
+  ticket++;
+  if (current) {
+    current.pause();
+    current = null;
+  }
   if (hasSpeech()) window.speechSynthesis.cancel();
+}
+
+/**
+ * قراءة بصوت طبيعي (ElevenLabs عبر الخادم). إذا ما زبط (لا نت، لا مفتاح، خطأ) منرجع لصوت التلفون.
+ * يعيد true إذا بلّش (أو رح يبلّش) يحكي.
+ */
+export function speakNice(text: string, lang: Lang, onEnd?: () => void): boolean {
+  if (typeof window === "undefined") return false;
+  stopSpeaking();
+  const my = ++ticket;
+  (async () => {
+    try {
+      const res = await fetch("/api/patient/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, lang }),
+      });
+      if (my !== ticket) return;
+      if (!res.ok) throw new Error("tts");
+      const url = URL.createObjectURL(await res.blob());
+      if (my !== ticket) return URL.revokeObjectURL(url);
+      const a = new Audio(url);
+      current = a;
+      const done = () => {
+        URL.revokeObjectURL(url);
+        if (current === a) current = null;
+        onEnd?.();
+      };
+      a.onended = done;
+      a.onerror = done;
+      await a.play();
+    } catch {
+      if (my !== ticket) return;
+      if (!speakText(text, lang, onEnd)) onEnd?.();
+    }
+  })();
+  return true;
 }
 
 export function recognitionLocale(lang: Lang): string {

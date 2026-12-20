@@ -29,6 +29,7 @@ export type AiResult = { corrected: string; items: AiItem[] };
 const SYSTEM_PROMPT = `You process one short daily-log sentence that a user typed or dictated.
 The sentence may be Arabic, English, or a mix. Speech recognition may have mis-heard words, so:
 - The input may be a raw speech-to-text transcript. Remove filler words and fix obvious recognition errors only where you are confident. Keep the user's language and meaning. Never add facts or details that are not in the sentence.
+- Keep the user's own words, dialect and first person ("لن أسافر", "بدي روح", "I'll go"). Never rewrite into third person ("لن يسافر") or into formal Arabic, and never translate: an Arabic sentence stays Arabic, an English one stays English.
 - Split the sentence into every item it contains. Do not repeat the same words as both a money item and a note.
 - A sentence that only states a money movement (e.g. "bought coffee for 25 AED") gives one expense or income item and NO note.
 - A sentence that only asks for something to do or a reminder (e.g. "remind me at 10", "call the supplier tomorrow") gives one task item and NO note.
