@@ -123,5 +123,6 @@ test("levantineFix swaps whole words only", () => {
   assert.equal(levantineFix("فيها حاجات حلوة وكويس كده"), "فيها شغلات حلوة ومنيح هيك");
   assert.equal(levantineFix("حاجات حلوة، كويس."), "شغلات حلوة، منيح.");
   assert.equal(levantineFix("الحاجات"), "الشغلات");
+  assert.equal(levantineFix("600 دهم زيادة"), "600 درهم زيادة");
   assert.equal(levantineFix("Hatta Dam منيح"), "Hatta Dam منيح");
 });

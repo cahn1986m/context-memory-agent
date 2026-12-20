@@ -261,6 +261,7 @@ const LEVANTINE_SWAPS: Array<[string, string]> = [
   ["كويسة", "منيحة"],
   ["دلوقتي", "هلق"],
   ["كده", "هيك"],
+  ["دهم", "درهم"],
 ];
 
 export function levantineFix(text: string): string {
