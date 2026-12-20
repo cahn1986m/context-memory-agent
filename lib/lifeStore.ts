@@ -51,6 +51,8 @@ export async function saveLife(
   const touched: string[] = [];
   const now = new Date();
   for (const f of found.items) {
+    // "بدي جرّبه" بتخص المكان أو الخدمة، مش الشخص يلي حكى عنه
+    if (f.kind === "person") f.wish = null;
     try {
       const fromIndex = f.known ? known[f.known - 1] : undefined;
       const key = fromIndex?.key ?? nameKey(f.name);

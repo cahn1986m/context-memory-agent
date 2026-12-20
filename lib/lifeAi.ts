@@ -2,6 +2,18 @@
 // بلا مفتاح أو عند أي فشل: null، والتطبيق بيكمل بالمطابقة بالكود. لا يُرسل إلا نص الجملة وأسماء الملفات.
 
 import { claudeKey, AI_MODEL } from "./ai";
+import { prisma } from "./db";
+
+/** آخر خطأ من موديل (رقم ونوع فقط، بلا نص المستخدم) حتى نعرف ليش ما اشتغل الموديل الأقوى */
+async function noteFailure(model: string, what: string): Promise<void> {
+  console.warn("[life] model call failed", model, what);
+  try {
+    const value = `${new Date().toISOString()} ${model} ${what}`.slice(0, 300);
+    await prisma.appSetting.upsert({ where: { key: "lastModelError" }, create: { key: "lastModelError", value }, update: { value } });
+  } catch {
+    // تجاهل
+  }
+}
 
 export const LIFE_MODEL = AI_MODEL;
 // الأسئلة ("بدي مقاول") بموديل أقوى: أدق بالتفاصيل والعربي. إذا ما اشتغل، الأقدم ثم Haiku
@@ -94,10 +106,16 @@ async function callTool(
         tool_choice: { type: "tool", name: tool.name },
         messages: [{ role: "user", content: user }],
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      // الموديل الأقوى أبطأ شوي: مهلة أطول للأسئلة
+      signal: AbortSignal.timeout(model.includes("sonnet") ? 25000 : TIMEOUT_MS),
       cache: "no-store",
     });
-    if (!res.ok) return { input: null, usage: null, ok: false };
+    if (!res.ok) {
+      // رقم الخطأ ونوعه فقط، بلا أي نص من المستخدم
+      const err = (await res.json().catch(() => null)) as { error?: { type?: string } } | null;
+      await noteFailure(model, `${res.status} ${err?.error?.type ?? ""}`);
+      return { input: null, usage: null, ok: false };
+    }
     const data = (await res.json()) as {
       content?: { type?: string; name?: string; input?: unknown }[];
       usage?: { input_tokens?: number; output_tokens?: number };
@@ -105,7 +123,8 @@ async function callTool(
     const block = (data.content ?? []).find((b) => b?.type === "tool_use" && b?.name === tool.name);
     const usage = data.usage ? { inputTokens: data.usage.input_tokens ?? 0, outputTokens: data.usage.output_tokens ?? 0 } : null;
     return { input: block?.input ?? null, usage, ok: true };
-  } catch {
+  } catch (e) {
+    await noteFailure(model, (e as Error)?.name ?? "error");
     return { input: null, usage: null, ok: false };
   }
 }
