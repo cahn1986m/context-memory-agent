@@ -4,6 +4,8 @@
 import { claudeKey, AI_MODEL } from "./ai";
 
 export const LIFE_MODEL = AI_MODEL;
+// الأسئلة ("بدي مقاول") بموديل أقوى: أدق بالتفاصيل والعربي. إذا ما اشتغل، الأقدم ثم Haiku
+export const ASK_MODELS = ["claude-sonnet-5-5", "claude-sonnet-4-5", AI_MODEL] as const;
 const API_URL = "https://api.anthropic.com/v1/messages";
 const TIMEOUT_MS = 8000;
 
@@ -29,6 +31,7 @@ export type KnownLite = { name: string; kind: string; role: string | null };
 
 const EXTRACT_PROMPT = `You read one short daily voice/diary note from a user and pull out the people, places and services in it, so the app can remember them for the user later.
 The note may be Arabic (often Levantine/Gulf dialect), English, or mixed.
+- "name": write it exactly as it appears in the note, in the same script and spelling (an Arabic name stays in Arabic letters, e.g. "بيت الفحم", never "Bayt Al Fahm"). For a known item, reuse its name from the list.
 - Include: named people ("Samer", "Abu Khaled", "Dr. Lina") or clearly identified ones ("my contractor", "my dentist"); places such as restaurants, cafes, shops, clinics, garages, malls, trip destinations; services or businesses.
 - Do NOT include: the user, generic words with no identity ("someone", "the office", "home", "work"), the app itself, money amounts as items.
 - If a listed known item is the same person/place (same name, a nickname, or a clear reference), set "known" to its number and reuse its name.
@@ -70,15 +73,21 @@ const EXTRACT_TOOL = {
   },
 };
 
-async function callTool(system: string, tool: { name: string }, user: string, maxTokens: number): Promise<{ input: unknown; usage: Usage | null }> {
+async function callTool(
+  system: string,
+  tool: { name: string },
+  user: string,
+  maxTokens: number,
+  model: string = LIFE_MODEL,
+): Promise<{ input: unknown; usage: Usage | null; ok: boolean }> {
   const key = claudeKey();
-  if (!key) return { input: null, usage: null };
+  if (!key) return { input: null, usage: null, ok: false };
   try {
     const res = await fetch(API_URL, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
-        model: LIFE_MODEL,
+        model,
         max_tokens: maxTokens,
         system,
         tools: [tool],
@@ -88,16 +97,16 @@ async function callTool(system: string, tool: { name: string }, user: string, ma
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
-    if (!res.ok) return { input: null, usage: null };
+    if (!res.ok) return { input: null, usage: null, ok: false };
     const data = (await res.json()) as {
       content?: { type?: string; name?: string; input?: unknown }[];
       usage?: { input_tokens?: number; output_tokens?: number };
     };
     const block = (data.content ?? []).find((b) => b?.type === "tool_use" && b?.name === tool.name);
     const usage = data.usage ? { inputTokens: data.usage.input_tokens ?? 0, outputTokens: data.usage.output_tokens ?? 0 } : null;
-    return { input: block?.input ?? null, usage };
+    return { input: block?.input ?? null, usage, ok: true };
   } catch {
-    return { input: null, usage: null };
+    return { input: null, usage: null, ok: false };
   }
 }
 
@@ -152,7 +161,7 @@ const ANSWER_PROMPT = `You are the user's second memory. The user asks a questio
   "ar" = spoken Syrian/Levantine Arabic as in Damascus (e.g. "منيح"، "بس"، "هيك"، "انتبه من"، "حكالك"، "كان معك")، never Egyptian or Gulf words (no "كويس"، "ميعاد"، "زين"). Keep people's and places' names exactly as written in the files.
   "en" = plain, friendly English.
 - Recommend what went well or what they wanted to try; warn about bad experiences when relevant (e.g. asking for a contractor: suggest the one a friend praised, warn about the one who was late). Mention who said it when that matters.
-- Never invent people, places, facts or opinions that are not in the files. Do not give general advice.
+- Never invent people, places, facts, numbers or opinions that are not in the files. Copy numbers and durations exactly ("three weeks late" stays three weeks); the "[... ago]" tag is only when it was noted, not how long something took. Do not give general advice.
 - If no file answers the question, set relevant to false.
 - Use the answer_from_memory tool.`;
 
@@ -172,14 +181,28 @@ const ANSWER_TOOL = {
 
 export type LifeAnswer = { relevant: boolean; answer: string | null; files: number[] };
 
-export async function answerFromLife(question: string, filesText: string, count: number, lang: "ar" | "en"): Promise<{ result: LifeAnswer | null; usage: Usage | null }> {
+export async function answerFromLife(
+  question: string,
+  filesText: string,
+  count: number,
+  lang: "ar" | "en",
+): Promise<{ result: LifeAnswer | null; usage: Usage | null; model: string }> {
   const user = `Language: ${lang}\n\nMemory files:\n${filesText}\n\nQuestion:\n${question}`;
-  const { input, usage } = await callTool(ANSWER_PROMPT, ANSWER_TOOL, user, 400);
-  if (!input || typeof input !== "object") return { result: null, usage };
+  let input: unknown = null;
+  let usage: Usage | null = null;
+  let model: string = ASK_MODELS[0];
+  for (const m of ASK_MODELS) {
+    model = m;
+    const r = await callTool(ANSWER_PROMPT, ANSWER_TOOL, user, 400, m);
+    input = r.input;
+    usage = r.usage;
+    if (r.ok) break;
+  }
+  if (!input || typeof input !== "object") return { result: null, usage, model };
   const o = input as Record<string, unknown>;
   const files = Array.isArray(o.files)
     ? o.files.filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= count).slice(0, 4)
     : [];
   const answer = str(o.answer, 500);
-  return { result: { relevant: o.relevant === true && !!answer, answer, files }, usage };
+  return { result: { relevant: o.relevant === true && !!answer, answer, files }, usage, model };
 }

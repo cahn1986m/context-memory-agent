@@ -8,10 +8,10 @@ import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, topicOf, txMa
 import { todayPlan, dayTally } from "@/lib/daycycle";
 import { formatRemind } from "@/lib/remindTime";
 import { loadLife, filesText } from "@/lib/lifeStore";
-import { answerFromLife, LIFE_MODEL } from "@/lib/lifeAi";
+import { answerFromLife } from "@/lib/lifeAi";
 import { localLifeAnswer, itemLine, kindLabel, agoText, type LifeItemLite } from "@/lib/life";
 import { recordUsage } from "@/lib/usage";
-import { claudeCost } from "@/lib/pricing";
+import { claudeCostFor } from "@/lib/pricing";
 
 // أسئلة متابعة: يبحث في ملاحظات المريض ويعيد ما يشبه سؤاله (عربي وإنجليزي)
 export async function POST(req: NextRequest) {
@@ -89,11 +89,11 @@ export async function POST(req: NextRequest) {
     if (call.usage) {
       await recordUsage({
         provider: "anthropic",
-        model: LIFE_MODEL,
+        model: call.model,
         kind: "lifeAsk",
         inputTokens: call.usage.inputTokens,
         outputTokens: call.usage.outputTokens,
-        costUsd: claudeCost(call.usage.inputTokens, call.usage.outputTokens),
+        costUsd: claudeCostFor(call.model, call.usage.inputTokens, call.usage.outputTokens),
       });
     }
     if (call.result?.relevant && call.result.answer) {
