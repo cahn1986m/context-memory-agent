@@ -20,10 +20,12 @@ self.addEventListener("push", (e) => {
       icon: "/icon-192.png",
       badge: "/badge-96.png",
       tag: d.tag || undefined,
-      // تذكير المهمة: يرجّ ويبقى على الشاشة حتى يُلمس. الصوت حسب إعدادات إشعارات كروم في الهاتف
+      // تذكير المهمة: يرجّ ويبقى على الشاشة حتى يُلمس. الصوت حسب إعدادات إشعارات كروم/التطبيق بالهاتف.
+      // renotify لكل إشعار إله tag: بدونه، الإشعار الجديد بيحل محل القديم (نفس الـtag) بصمت، بلا صوت ولا رجّة
       vibrate: d.important ? [300, 150, 300, 150, 300] : [200],
       requireInteraction: !!d.important,
-      renotify: !!(d.important && d.tag),
+      renotify: !!d.tag,
+      silent: false,
       data: { url: d.url || "/patient" },
     }),
   );
