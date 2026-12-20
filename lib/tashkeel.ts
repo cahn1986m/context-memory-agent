@@ -2,6 +2,7 @@
 // Claude Haiku بيحط الحركات بدون ما يغيّر ولا كلمة. إذا غيّر شي، منرجع للنص الأصلي.
 
 import { claudeKey, AI_MODEL } from "./ai";
+import { prisma } from "./db";
 
 import { sameText, hasArabic } from "./tashkeelText";
 
@@ -33,7 +34,15 @@ export async function addTashkeel(text: string): Promise<TashkeelCall> {
     const data = (await res.json()) as { content?: { type?: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
     const out = (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
     const usage = data.usage ? { inputTokens: data.usage.input_tokens ?? 0, outputTokens: data.usage.output_tokens ?? 0 } : null;
-    return { text: out && sameText(text, out) ? out : text, usage };
+    const ok = !!out && sameText(text, out);
+    // نتيجة آخر تشكيل (مقبول أو مرفوض وعدد الحروف) بلا أي نص، حتى نعرف إذا عم يشتغل
+    try {
+      const value = `${new Date().toISOString()} ${ok ? "accepted" : "refused"} chars=${text.length}`;
+      await prisma.appSetting.upsert({ where: { key: "lastTashkeel" }, create: { key: "lastTashkeel", value }, update: { value } });
+    } catch {
+      // تجاهل
+    }
+    return { text: ok ? out : text, usage };
   } catch {
     return { text, usage: null };
   }
