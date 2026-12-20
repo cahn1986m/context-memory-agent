@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cycleFromRequest } from "@/lib/session";
 import { speakNatural, ttsCost, TTS_MODEL, TTS_MAX_CHARS } from "@/lib/tts";
+import { addTashkeel } from "@/lib/tashkeel";
 import { recordUsage } from "@/lib/usage";
+import { claudeCost } from "@/lib/pricing";
+import { AI_MODEL } from "@/lib/ai";
 
 export const maxDuration = 30;
 
-// زر "اسمع": نص قصير بيرجع صوت طبيعي (mp3). للمستخدم المسجّل بس. ما بيتخزن شي
+// زر "اسمع": النص العربي بيتشكّل أولاً (للصوت بس)، بعدين صوت طبيعي من ElevenLabs (mp3).
+// إذا الصوت الطبيعي ما زبط، منرجّع النص المشكّل بـ JSON وصوت التلفون بيقرأه. ما بيتخزن شي
 export async function POST(req: NextRequest) {
   const cycle = await cycleFromRequest(req);
   if (!cycle) return NextResponse.json({ error: "errNotRegistered" }, { status: 401 });
@@ -13,8 +17,25 @@ export async function POST(req: NextRequest) {
   const text = String(body.text ?? "").replace(/\s+/g, " ").trim().slice(0, TTS_MAX_CHARS);
   const lang = body.lang === "ar" ? "ar" : "en";
   if (text.length < 2) return NextResponse.json({ error: "errSentenceShort" }, { status: 400 });
-  const audio = await speakNatural(text, lang);
-  if (!audio) return NextResponse.json({ error: "ttsFailed" }, { status: 502 });
-  await recordUsage({ provider: "elevenlabs", model: TTS_MODEL, kind: "tts", inputTokens: text.length, costUsd: ttsCost(text.length) });
+
+  let speak = text;
+  if (lang === "ar") {
+    const t = await addTashkeel(text);
+    speak = t.text;
+    if (t.usage) {
+      await recordUsage({
+        provider: "anthropic",
+        model: AI_MODEL,
+        kind: "tashkeel",
+        inputTokens: t.usage.inputTokens,
+        outputTokens: t.usage.outputTokens,
+        costUsd: claudeCost(t.usage.inputTokens, t.usage.outputTokens),
+      });
+    }
+  }
+
+  const audio = await speakNatural(speak, lang);
+  if (!audio) return NextResponse.json({ speak }, { headers: { "cache-control": "no-store" } });
+  await recordUsage({ provider: "elevenlabs", model: TTS_MODEL, kind: "tts", inputTokens: speak.length, costUsd: ttsCost(speak.length) });
   return new NextResponse(new Uint8Array(audio), { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
 }

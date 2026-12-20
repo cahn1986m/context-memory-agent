@@ -72,6 +72,13 @@ export function speakNice(text: string, lang: Lang, onEnd?: () => void): boolean
       });
       if (my !== ticket) return;
       if (!res.ok) throw new Error("tts");
+      // الصوت الطبيعي ما زبط: الخادم رجّع النص مشكّلاً، وصوت التلفون بيقرأه
+      if ((res.headers.get("content-type") ?? "").includes("application/json")) {
+        const d = (await res.json().catch(() => ({}))) as { speak?: string };
+        if (my !== ticket) return;
+        if (!speakText(typeof d.speak === "string" && d.speak ? d.speak : text, lang, onEnd)) onEnd?.();
+        return;
+      }
       const url = URL.createObjectURL(await res.blob());
       if (my !== ticket) return URL.revokeObjectURL(url);
       const a = new Audio(url);

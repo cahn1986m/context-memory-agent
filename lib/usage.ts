@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 export type UsageRow = {
   provider: "groq" | "anthropic" | "elevenlabs" | "google";
   model: string;
-  kind: "transcribe" | "classify" | "markers" | "voice" | "life" | "lifeAsk" | "tts";
+  kind: "transcribe" | "classify" | "markers" | "voice" | "life" | "lifeAsk" | "tts" | "tashkeel";
   seconds?: number;
   inputTokens?: number;
   outputTokens?: number;
