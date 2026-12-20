@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nameKey, findMentioned, sentimentOf, recallLine, pickForQuestion, localLifeAnswer, agoText, type LifeItemLite } from "../lib/life.ts";
+import { nameKey, findMentioned, sentimentOf, recallLine, pickForQuestion, localLifeAnswer, agoText, levantineFix, type LifeItemLite } from "../lib/life.ts";
 
 const DAY = 24 * 3600_000;
 const now = new Date("2026-12-20T10:00:00Z");
@@ -117,4 +117,11 @@ test("isFamily ignores words that only contain a family word", async () => {
   const { isFamily } = await import("../lib/life.ts");
   assert.equal(isFamily("ابنية المكتب"), false);
   assert.equal(isFamily("الزوجة"), true);
+});
+
+test("levantineFix swaps whole words only", () => {
+  assert.equal(levantineFix("فيها حاجات حلوة وكويس كده"), "فيها شغلات حلوة ومنيح هيك");
+  assert.equal(levantineFix("حاجات حلوة، كويس."), "شغلات حلوة، منيح.");
+  assert.equal(levantineFix("الحاجات"), "الشغلات");
+  assert.equal(levantineFix("Hatta Dam منيح"), "Hatta Dam منيح");
 });

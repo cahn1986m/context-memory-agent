@@ -252,3 +252,21 @@ export function sentimentLabel(s: string, lang: "ar" | "en"): string {
   const en: Record<string, string> = { good: "Good", bad: "Bad experience", mixed: "Mixed", neutral: "" };
   return (lang === "ar" ? ar : en)[s] ?? "";
 }
+
+/** شبكة أمان: كلمات مصرية أو خليجية شائعة → شامية (كلمة كاملة فقط) */
+const LEVANTINE_SWAPS: Array<[string, string]> = [
+  ["حاجات", "شغلات"],
+  ["الحاجات", "الشغلات"],
+  ["كويس", "منيح"],
+  ["كويسة", "منيحة"],
+  ["دلوقتي", "هلق"],
+  ["كده", "هيك"],
+];
+
+export function levantineFix(text: string): string {
+  let out = text;
+  for (const [from, to] of LEVANTINE_SWAPS) {
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{M}])([وفبل]?)${from}(?![\\p{L}\\p{M}])`, "gu"), `$1${to}`);
+  }
+  return out;
+}

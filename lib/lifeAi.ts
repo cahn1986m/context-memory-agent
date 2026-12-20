@@ -2,6 +2,7 @@
 // بلا مفتاح أو عند أي فشل: null، والتطبيق بيكمل بالمطابقة بالكود. لا يُرسل إلا نص الجملة وأسماء الملفات.
 
 import { claudeKey, AI_MODEL } from "./ai";
+import { levantineFix } from "./life";
 import { prisma } from "./db";
 
 /** آخر خطأ من موديل (رقم ونوع فقط، بلا نص المستخدم) حتى نعرف ليش ما اشتغل الموديل الأقوى */
@@ -179,9 +180,10 @@ export async function extractLife(text: string, known: KnownLite[]): Promise<{ r
 
 const ANSWER_PROMPT = `You are the user's second memory. The user asks a question; you answer ONLY from their own memory files below (people, places, services they mentioned in past notes, with what happened and who said it).
 - Answer in the language given, speaking to the user ("you"), in at most 2 short sentences, with no dashes.
-  "ar" = spoken Syrian/Levantine Arabic as in Damascus (e.g. "منيح"، "بس"، "هيك"، "انتبه من"، "حكالك"، "كان معك")، never Egyptian or Gulf words (no "كويس"، "ميعاد"، "زين"). Keep people's and places' names exactly as written in the files.
+  "ar" = spoken Syrian/Levantine Arabic as in Damascus (e.g. "منيح"، "بس"، "هيك"، "انتبه من"، "حكالك"، "كان معك")، never Egyptian or Gulf words (no "كويس"، "ميعاد"، "زين"، "حاجات"، "حاجة"، "عايز"، "دلوقتي"، "إيه"، "كده"، "ليه"؛ say "شغلات"، "شي"، "بدك"، "هلق"، "شو"، "هيك"، "ليش"). Keep people's and places' names exactly as written in the files.
   "en" = plain, friendly English.
 - Recommend what went well or what they wanted to try; warn about bad experiences when relevant (e.g. asking for a contractor: suggest the one a friend praised, warn about the one who was late). Mention who said it when that matters.
+- Every part of your answer must come from a file. Say only what the file says: no filler, no added praise, no description of a place, no "there are nice things to do there", no guesses about why or how. If the files hold one fact, answer in one sentence.
 - Never invent people, places, facts, numbers or opinions that are not in the files. Copy numbers and durations exactly ("three weeks late" stays three weeks); the "[... ago]" tag is only when it was noted, not how long something took. Do not give general advice.
 - If no file answers the question, set relevant to false.
 - Use the answer_from_memory tool.`;
@@ -224,6 +226,7 @@ export async function answerFromLife(
   const files = Array.isArray(o.files)
     ? o.files.filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= count).slice(0, 4)
     : [];
-  const answer = str(o.answer, 500);
+  const raw = str(o.answer, 500);
+  const answer = raw && lang === "ar" ? levantineFix(raw) : raw;
   return { result: { relevant: o.relevant === true && !!answer, answer, files }, usage, model };
 }
