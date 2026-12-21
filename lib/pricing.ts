@@ -38,6 +38,8 @@ export function estimateSecondsFromBytes(bytes: number, mime: string): number {
 
 /** Claude Sonnet (للأسئلة): $3 إدخال و$15 إخراج لكل مليون رمز. Haiku للباقي */
 export function claudeCostFor(model: string, inputTokens: number, outputTokens: number): number {
+  // Sonnet 5.5: 2$ دخول و10$ خروج لكل مليون؛ الأقدم 3$/15$
+  if (/sonnet-5/.test(model)) return (inputTokens * 2 + outputTokens * 10) / 1_000_000;
   if (model.includes("sonnet")) return (inputTokens * 3 + outputTokens * 15) / 1_000_000;
   return claudeCost(inputTokens, outputTokens);
 }

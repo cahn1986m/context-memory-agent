@@ -10,7 +10,9 @@ async function noteFailure(model: string, what: string): Promise<void> {
   console.warn("[life] model call failed", model, what);
   try {
     const value = `${new Date().toISOString()} ${model} ${what}`.slice(0, 300);
-    await prisma.appSetting.upsert({ where: { key: "lastModelError" }, create: { key: "lastModelError", value }, update: { value } });
+    for (const key of ["lastModelError", `lastModelError:${model}`]) {
+      await prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    }
   } catch {
     // تجاهل
   }
@@ -18,7 +20,13 @@ async function noteFailure(model: string, what: string): Promise<void> {
 
 export const LIFE_MODEL = AI_MODEL;
 // الأسئلة ("بدي مقاول") بموديل أقوى: أدق بالتفاصيل والعربي. إذا ما اشتغل، الأقدم ثم Haiku
-export const ASK_MODELS = ["claude-sonnet-5-5", "claude-sonnet-4-5", AI_MODEL] as const;
+// الأقوى أولاً، وإذا رفض بيرجع لحاله للأسرع. Sonnet 4.5 انلغى من Anthropic فانشال.
+export const ASK_MODELS = ["claude-sonnet-5-5", AI_MODEL] as const;
+
+/** الموديلات الجديدة (Sonnet 5.5) ما بتقبل إجبار الأداة، وبتفكّر لحالها */
+function isNewGen(model: string): boolean {
+  return /^claude-(sonnet|opus)-5/.test(model);
+}
 const API_URL = "https://api.anthropic.com/v1/messages";
 const TIMEOUT_MS = 8000;
 
@@ -101,22 +109,36 @@ async function callTool(
     const res = await fetch(API_URL, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        system,
-        tools: [tool],
-        tool_choice: { type: "tool", name: tool.name },
-        messages: [{ role: "user", content: user }],
-      }),
+      body: JSON.stringify(
+        isNewGen(model)
+          ? {
+              model,
+              // التفكير شغّال دايماً عالجديد: نعطيه مجال أوسع ومجهود خفيف ليضل سريع ورخيص
+              max_tokens: Math.max(maxTokens, 2000),
+              output_config: { effort: "low" },
+              system,
+              tools: [tool],
+              tool_choice: { type: "auto" },
+              messages: [{ role: "user", content: user }],
+            }
+          : {
+              model,
+              max_tokens: maxTokens,
+              system,
+              tools: [tool],
+              tool_choice: { type: "tool", name: tool.name },
+              messages: [{ role: "user", content: user }],
+            },
+      ),
       // الموديل الأقوى أبطأ شوي: مهلة أطول للأسئلة
       signal: AbortSignal.timeout(model.includes("sonnet") ? 25000 : TIMEOUT_MS),
       cache: "no-store",
     });
     if (!res.ok) {
       // رقم الخطأ ونوعه فقط، بلا أي نص من المستخدم
-      const err = (await res.json().catch(() => null)) as { error?: { type?: string } } | null;
-      await noteFailure(model, `${res.status} ${err?.error?.type ?? ""}`);
+      // رسالة الخطأ من Anthropic بتحكي عن الطلب، ما فيها نص المستخدم
+      const err = (await res.json().catch(() => null)) as { error?: { type?: string; message?: string } } | null;
+      await noteFailure(model, `${res.status} ${err?.error?.type ?? ""} ${(err?.error?.message ?? "").slice(0, 160)}`);
       return { input: null, usage: null, ok: false };
     }
     const data = (await res.json()) as {
@@ -125,7 +147,8 @@ async function callTool(
     };
     const block = (data.content ?? []).find((b) => b?.type === "tool_use" && b?.name === tool.name);
     const usage = data.usage ? { inputTokens: data.usage.input_tokens ?? 0, outputTokens: data.usage.output_tokens ?? 0 } : null;
-    return { input: block?.input ?? null, usage, ok: true };
+    if (!block) await noteFailure(model, "no tool call");
+    return { input: block?.input ?? null, usage, ok: !!block };
   } catch (e) {
     await noteFailure(model, (e as Error)?.name ?? "error");
     return { input: null, usage: null, ok: false };
