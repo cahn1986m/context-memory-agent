@@ -124,6 +124,33 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
   const life = await seedDemoLife(cycleId, startedAt);
   // شهر قبل الدورة + ملاحظات النوم بالصوت + قصص الضغط: للتقرير الشهري (هالشهر مقابل الماضي)
   await seedDemoMonths(cycleId, startedAt);
+  // نفس المهمة المفتوحة مكررة بالديمو: الأقدم بتاخد صياغة تانية، فالقوائم ما بتبيّن مكررة
+  await varyOpenDuplicates(cycleId);
 
   return { days: CYCLE_DAYS, entries: entries.length, transactions: data.transactions.length, life };
+}
+
+const TASK_VARIANTS: Record<string, string[]> = {
+  "Call the supplier at 10am": ["Call the supplier about the late order", "Ask the supplier for the new price list"],
+  "Review the monthly sales report before noon": ["Check the sales numbers with Omar", "Go over last week's sales figures"],
+  "Send the budget file to Mr. Khalid": ["Send the updated invoice to Mr. Khalid", "Email Mr. Khalid the cost summary"],
+  "Team meeting with the manager on Thursday": ["Book a room for the team meeting", "Prepare notes for the manager"],
+  "Prepare the client proposal for next week": ["Draft the quote for the new client", "Finish the client's price offer"],
+  "Finish the project timeline this week": ["Update the project plan dates", "Share the timeline with the team"],
+};
+
+async function varyOpenDuplicates(cycleId: string): Promise<void> {
+  const open = await prisma.entry.findMany({
+    where: { cycleId, kind: "task", done: false },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, text: true },
+  });
+  const seen = new Map<string, number>();
+  for (const e of open) {
+    const n = seen.get(e.text) ?? 0;
+    seen.set(e.text, n + 1);
+    if (n === 0) continue;
+    const alt = TASK_VARIANTS[e.text]?.[n - 1];
+    if (alt) await prisma.entry.update({ where: { id: e.id }, data: { text: alt } });
+  }
 }
