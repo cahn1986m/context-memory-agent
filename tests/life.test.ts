@@ -126,3 +126,8 @@ test("levantineFix swaps whole words only", () => {
   assert.equal(levantineFix("600 دهم زيادة"), "600 درهم زيادة");
   assert.equal(levantineFix("Hatta Dam منيح"), "Hatta Dam منيح");
 });
+
+test("levantineFix swaps English loanwords", () => {
+  assert.equal(levantineFix("دفعة الكلاينت متأخرة والديدلاين قرّب"), "دفعة الزبون متأخرة والموعد قرّب");
+  assert.equal(levantineFix("وكلاينت جديد"), "وزبون جديد");
+});

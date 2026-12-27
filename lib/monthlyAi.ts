@@ -5,6 +5,7 @@ import { callTool, ASK_MODELS } from "./lifeAi";
 import { claudeCostFor } from "./pricing";
 import { recordUsage } from "./usage";
 import { prisma } from "./db";
+import { levantineFix } from "./life";
 
 export type Problem = { problem: string; howOut: string | null };
 export type Reflection = { problems: Problem[]; lessons: string[] };
@@ -12,8 +13,8 @@ export type Reflection = { problems: Problem[]; lessons: string[] };
 const PROMPT = `You write one part of a user's private monthly summary in a voice-diary app. You get the user's own notes from the last 30 days, oldest first, each with its day.
 - Find up to 4 problems or hard moments the user really talked about, and how they got out of each one, only if a later note says so. If no note says how it ended, set howOut to null (it is still open). Never invent an outcome.
 - Then give up to 3 lessons. A lesson must follow from what happened in the notes (e.g. something that worked, a mistake that repeated). Say it as a plain observation to the user, not advice from outside. If the notes don't support a lesson, give fewer or none.
-- Speak to the user ("you"). Language: "ar" = short spoken Syrian/Levantine Arabic, never formal Arabic and never Egyptian words; "en" = plain friendly English. Keep names as written in the notes.
-- One short sentence per item. Do not mention health diagnoses. Do not add facts that are not in the notes.
+- Speak to the user ("you"). Language: "ar" = short spoken Syrian/Levantine Arabic (Damascus), never formal Arabic, never Egyptian or Gulf words, and never English words written in Arabic letters: say "الزبون" not "الكلاينت", "الموعد" not "الديدلاين", "الاجتماع" not "الميتنغ", "التقرير" not "الريبورت". "en" = plain, simple English. Keep people's and places' names as written in the notes.
+- One short sentence per item, 14 words at most, plain and easy to read. Do not mention health diagnoses. Do not add facts that are not in the notes.
 - Use the monthly_reflection tool.`;
 
 const TOOL = {
@@ -60,7 +61,20 @@ export function sanitizeReflection(input: unknown): Reflection | null {
 
 const MAX_CHARS = 9000;
 
-/** يحسب مرة باليوم لكل مستخدم ولغة، وبيرجع المخزّن بقية اليوم */
+/** بصمة الملاحظات: نفس الملاحظات = نفس الكلام، فما بيتغيّر التقرير إلا إذا تغيّرت الملاحظات */
+export function notesHash(notes: { day: number; text: string }[]): string {
+  let h = 5381;
+  for (const ch of notes.map((n) => `${n.day}:${n.text}`).join("\n")) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
+  return `${notes.length}-${h.toString(36)}`;
+}
+
+/** بالعربي: بلا كلمات إنكليزية بحروف عربية، وبكلمات شامية */
+export function cleanArabic(r: Reflection): Reflection {
+  const f = (t: string) => levantineFix(t);
+  return { problems: r.problems.map((p) => ({ problem: f(p.problem), howOut: p.howOut ? f(p.howOut) : null })), lessons: r.lessons.map(f) };
+}
+
+/** بيتحسب لما تتغيّر الملاحظات بس، وبيرجع المخزّن غير هيك */
 export async function monthlyReflection(
   cycleId: string,
   lang: "ar" | "en",
@@ -68,12 +82,13 @@ export async function monthlyReflection(
   today: string,
 ): Promise<Reflection> {
   const key = `monthly:${cycleId}:${lang}`;
+  const hash = notesHash(notes);
   try {
     const row = await prisma.appSetting.findUnique({ where: { key } });
     if (row) {
-      const saved = JSON.parse(row.value) as { day?: string; r?: unknown };
+      const saved = JSON.parse(row.value) as { hash?: string; r?: unknown };
       const r = sanitizeReflection(saved.r);
-      if (saved.day === today && r) return r;
+      if (saved.hash === hash && r) return lang === "ar" ? cleanArabic(r) : r;
     }
   } catch {
     // نحسب من جديد
@@ -105,10 +120,11 @@ export async function monthlyReflection(
       if (result) break;
     }
   }
-  const out = result ?? { problems: [], lessons: [] };
+  const raw = result ?? { problems: [], lessons: [] };
+  const out = lang === "ar" ? cleanArabic(raw) : raw;
   if (result) {
     try {
-      const value = JSON.stringify({ day: today, r: out });
+      const value = JSON.stringify({ hash, day: today, r: out });
       await prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
     } catch {
       // بلا تخزين
