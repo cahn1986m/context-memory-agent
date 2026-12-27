@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, topicOf, txMatches } from "../lib/askIntent.ts";
+import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, openAnswer, topicOf, txMatches } from "../lib/askIntent.ts";
 
 test("money questions in Arabic and English", () => {
   assert.deepEqual(detectAsk("شو صرفت اليوم؟"), { kind: "money", period: "today", income: false });
@@ -71,4 +71,11 @@ test("expense categories show in the user's language", async () => {
   assert.equal(catName("something", "ar"), "something");
   assert.equal(txLine({ amount: 12, currency: null, note: null, category: "transport" }, "ar"), "12 درهم · مواصلات");
   assert.equal(txMatches({ amount: 12, currency: null, note: null, category: "food" }, "اكل"), true);
+});
+
+test("promise questions ask for open tasks", () => {
+  assert.equal(detectAsk("What did I promise and not do?").kind, "open");
+  assert.equal(detectAsk("شو وعدت وما عملت؟").kind, "open");
+  assert.equal(detectAsk("شو باقي علي اليوم؟").kind, "tasks");
+  assert.equal(openAnswer("en", 1), "1 thing you said you'd do is still open:");
 });

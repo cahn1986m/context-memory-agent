@@ -4,7 +4,7 @@ import { cycleFromRequest } from "@/lib/session";
 import { dayIndexOf } from "@/lib/cycle";
 import { normalizeAr, uniqueTokens } from "@/lib/text";
 import { t, parseLang } from "@/lib/i18n";
-import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, topicOf, txMatches } from "@/lib/askIntent";
+import { detectAsk, periodRange, moneyAnswer, txLine, tasksAnswer, openAnswer, topicOf, txMatches } from "@/lib/askIntent";
 import { todayPlan, dayTally } from "@/lib/daycycle";
 import { formatRemind } from "@/lib/remindTime";
 import { loadLife, filesText } from "@/lib/lifeStore";
@@ -72,6 +72,28 @@ export async function POST(req: NextRequest) {
       createdAt: x.createdAt.toISOString(),
     }));
     return NextResponse.json({ answer, items });
+  }
+
+  // "شو وعدت وما عملت؟": كل المهام المفتوحة، الأحدث أولاً، كل وحدة مرة
+  if (intent.kind === "open") {
+    const tasks = await prisma.entry.findMany({
+      where: { cycleId: cycle.id, kind: "task", done: false },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+    const seen = new Set<string>();
+    const open = tasks.filter((x) => {
+      const k = x.text.trim().toLowerCase().replace(/[.!،,؟?]+$/u, "").replace(/\s+/g, " ");
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    const items = open.slice(0, 10).map((x) => ({
+      dayIndex: x.dayIndex,
+      text: x.remindAt ? `${x.text} · ${formatRemind(x.remindAt, now, lang)}` : x.text,
+      createdAt: x.createdAt.toISOString(),
+    }));
+    return NextResponse.json({ answer: openAnswer(lang, open.length), items });
   }
 
   // من حياتك: "بدي مقاول"، "شو آكل؟"، "مين الدكتورة يلي...": الجواب من ملفات الناس والأماكن

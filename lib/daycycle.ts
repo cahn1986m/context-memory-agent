@@ -19,7 +19,14 @@ export function todayPlan<T extends PlanTask>(tasks: T[], now: Date): T[] {
   const open = tasks.filter((t) => !t.done && (!t.remindAt || uaeDayKey(t.remindAt) <= today));
   const timed = open.filter((t) => t.remindAt).sort((a, b) => a.remindAt!.getTime() - b.remindAt!.getTime());
   const untimed = open.filter((t) => !t.remindAt).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  return [...timed, ...untimed];
+  // نفس المهمة مكررة (نفس الكلام) بتطلع مرة وحدة بالخطة
+  const seen = new Set<string>();
+  return [...timed, ...untimed].filter((t) => {
+    const k = t.text.trim().toLowerCase().replace(/[.!،,؟?]+$/u, "").replace(/\s+/g, " ");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 /** حصيلة اليوم لسؤال المسا: المهام التي أُضيفت اليوم أو كان تذكيرها اليوم، وكم منها خلص */

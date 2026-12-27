@@ -6,7 +6,7 @@ import { VoiceButton } from "@/components/VoiceButton";
 import { LangToggle } from "@/components/LangToggle";
 import { InstallButton, PushCard } from "@/components/AppSetup";
 import { useLang } from "@/lib/useLang";
-import { t, errText, type Key, type Lang } from "@/lib/i18n";
+import { t, errText, daysLeftText, type Key, type Lang } from "@/lib/i18n";
 import { speakNice, stopSpeaking } from "@/lib/speech";
 import { sentenceFor, summarize } from "@/lib/summary";
 import { FOCUS_ROUNDS, REACTION_MAX_MS, REACTION_MIN_MS } from "@/lib/focus";
@@ -181,7 +181,7 @@ function PatientInner() {
             <p className="text-sm text-stone-500">
               {closed
                 ? tt("cycleEnded")
-                : tt("dayOfDays", { day: me.dayIndex, total: me.totalDays, left: me.daysLeft })}
+                : tt("dayOfDays", { day: me.dayIndex, total: me.totalDays, left: daysLeftText(lang, me.daysLeft) })}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -221,7 +221,36 @@ function PatientInner() {
     );
   }
 
-  return <LangCtx.Provider value={lang}>{body}</LangCtx.Provider>;
+  return (
+    <LangCtx.Provider value={lang}>
+      {body}
+      <VoiceCapNote lang={lang} />
+    </LangCtx.Provider>
+  );
+}
+
+/** لما يخلص سقف الصوت الطبيعي بالشهر: ملاحظة صغيرة إنه صار بصوت التلفون */
+function VoiceCapNote({ lang }: { lang: Lang }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const on = () => {
+      setShow(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setShow(false), 7000);
+    };
+    window.addEventListener("voice-capped", on);
+    return () => {
+      window.removeEventListener("voice-capped", on);
+      clearTimeout(timer);
+    };
+  }, []);
+  if (!show) return null;
+  return (
+    <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-xl bg-stone-800 px-4 py-3 text-center text-sm text-white shadow-lg" role="status">
+      {t(lang, "voiceCapped")}
+    </div>
+  );
 }
 
 function Welcome({ onAccept }: { onAccept: () => void }) {

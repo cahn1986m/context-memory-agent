@@ -4,7 +4,7 @@
 const UAE_OFFSET_MS = 4 * 3600_000;
 const DAY_MS = 24 * 3600_000;
 
-export type AskKind = "money" | "tasks" | "search";
+export type AskKind = "money" | "tasks" | "open" | "search";
 export type AskPeriod = "today" | "yesterday" | "week" | "month" | "all";
 
 function norm(s: string): string {
@@ -19,13 +19,15 @@ function norm(s: string): string {
 
 const MONEY = /(صرفت|صرفنا|صرف|مصروف|مصاريف|مصروفات|دفعت|دفعنا|فلوس|مصرياتي|حساباتي|كلفني|كلفتني|\bspen[dt]\b|\bspending\b|\bexpenses?\b|\bpaid\b|\bmoney\b|\bcost\b)/;
 const INCOME = /(قبضت|دخلي|دخل|راتب|معاش|\bearned\b|\bincome\b|\breceived\b|\bsalary\b)/;
+// "شو وعدت وما عملت؟": كل المهام المفتوحة، مش بس تبع اليوم
+const OPEN = /(وعدت|وعدتهن|وعدته|قلت رح|قلت بدي|ما عملت|ما عملتها|ما خلصت|ما خلصتها|لسا ما|نسيت اعمل|\bpromis\w*|\bdidn'?t do\b|\bnot done\b|\bhaven'?t done\b|\bstill open\b|\bforgot to\b|\bsaid i'?d\b|\bsaid i would\b)/;
 const TASKS = /(مهام|مهمه|مهماتي|باقي علي|باقي عليا|شو عندي|شو لازم|لازم اعمل|شو بقي|ما الذي علي|خلصت شو|\btasks?\b|\bto ?do\b|\bleft\b|\bpending\b)/;
 
 /** نوع السؤال وفترته. بلا فترة مذكورة: اليوم */
 export function detectAsk(question: string): { kind: AskKind; period: AskPeriod; income: boolean } {
   const q = norm(question);
   const income = INCOME.test(q);
-  const kind: AskKind = MONEY.test(q) || income ? "money" : TASKS.test(q) ? "tasks" : "search";
+  const kind: AskKind = OPEN.test(q) ? "open" : MONEY.test(q) || income ? "money" : TASKS.test(q) ? "tasks" : "search";
   const period: AskPeriod =
     /(امبارح|مبارح|البارحه|امس|\byesterday\b)/.test(q)
       ? "yesterday"
@@ -185,4 +187,16 @@ export function tasksAnswer(lang: "ar" | "en", open: number, doneToday: number):
   const left = open === 0 ? "Nothing left to do" : `${open} ${open === 1 ? "task" : "tasks"} left`;
   const done = doneToday ? `, and you finished ${doneToday} today` : "";
   return `${left}${done}.`;
+}
+
+/** جواب "شو وعدت وما عملت؟" من المهام المفتوحة */
+export function openAnswer(lang: "ar" | "en", open: number): string {
+  if (lang === "ar") {
+    if (open === 0) return "كل شي قلت رح تعمله خلص.";
+    if (open === 1) return "في شغلة وحدة قلت رح تعملها ولسا ما خلصت:";
+    if (open === 2) return "في شغلتين قلت رح تعملهن ولسا ما خلصوا:";
+    return `في ${open} شغلات قلت رح تعملهن ولسا ما خلصوا:`;
+  }
+  if (open === 0) return "Everything you said you'd do is done.";
+  return open === 1 ? "1 thing you said you'd do is still open:" : `${open} things you said you'd do are still open:`;
 }

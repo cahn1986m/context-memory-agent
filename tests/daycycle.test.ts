@@ -57,3 +57,10 @@ test("morning message and spoken plan", () => {
     "خطة اليوم. عندك مهمتين. أولاً: اتصل بأمي، الساعة 12:00 الظهر. بعدها: السوق. صرفت اليوم 40 درهم.",
   );
 });
+
+test("todayPlan shows a repeated task once", () => {
+  const now = new Date("2026-12-27T08:00:00Z");
+  const mk = (id: string, text: string, h: number) => ({ id, text, done: false, remindAt: null, createdAt: new Date(now.getTime() - h * 3600_000) });
+  const plan = todayPlan([mk("a", "Pay the electricity bill", 50), mk("b", "pay the electricity bill.", 40), mk("c", "Call Fadi", 30)], now);
+  assert.deepEqual(plan.map((t) => t.id), ["a", "c"]);
+});
