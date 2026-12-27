@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     const seconds = estimateSecondsFromBytes(file.size, file.type);
     await recordUsage({
       provider: "elevenlabs",
-      model: STT_MODEL,
+      model: result.ok ? result.model : STT_MODEL,
       kind: "transcribe",
       seconds,
       costUsd: elevenCost(seconds),
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   if (measure) {
     try {
       const row = await prisma.voiceCheck.create({
-        data: { cycleId: cycle.id, entryId: null, dayIndex: dayIndexOf(cycle.startedAt), method: "scribe", model: STT_MODEL, ...measure },
+        data: { cycleId: cycle.id, entryId: null, dayIndex: dayIndexOf(cycle.startedAt), method: "scribe", model: result.model, ...measure },
         select: { id: true },
       });
       voiceId = row.id;

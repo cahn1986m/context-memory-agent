@@ -17,6 +17,7 @@ import { buildReply } from "@/lib/reply";
 import { uaeDayStart } from "@/lib/day";
 import { extractLife, LIFE_MODEL, type LifeExtract } from "@/lib/lifeAi";
 import { loadLife, knownList, saveLife, recallLines } from "@/lib/lifeStore";
+import { keepSpoken, saysDone, matchDone } from "@/lib/keepWords";
 
 export const maxDuration = 60;
 
@@ -70,10 +71,18 @@ function planLocal(text: string, lang: "ar" | "en"): Plan {
   };
 }
 
-/** الخطة من Claude: عناصر متعددة، والنص مصحّح */
-function planFromAi(ai: AiResult, lang: "ar" | "en"): Plan {
+/**
+ * الخطة من Claude: عناصر متعددة. كل نص بينحفظ بكلام المستخدم: إذا الذكاء ترجم أو حوّل للفصحى
+ * أو للغايب، منرجع لكلام المستخدم كما قاله (original). وإذا الجملة كلها ملاحظات، بتنحفظ ملاحظة وحدة متل ما انقالت.
+ */
+function planFromAi(raw: AiResult, lang: "ar" | "en", original: string): Plan {
   const entries: PlanEntry[] = [];
   const transactions: PlanTx[] = [];
+  const notesOnly = raw.items.length > 0 && raw.items.every((i) => i.type === "note");
+  const items = notesOnly
+    ? [{ ...raw.items[0], text: original }]
+    : raw.items.map((i) => ({ ...i, text: keepSpoken(i.text, original) }));
+  const ai: AiResult = { ...raw, corrected: keepSpoken(raw.corrected, original), items };
   // نصوص الحركات والمهام: أي ملاحظة تكرّرها لا تُنشأ
   const anchors = ai.items.filter((i) => i.type !== "note").map((i) => i.text);
   // الجملة كلها دفعة قادمة (وما فيها "دفعت"): كل مصروف فيها مخطط له
@@ -218,8 +227,9 @@ export async function POST(req: NextRequest) {
       costUsd: claudeCost(call.usage.inputTokens, call.usage.outputTokens),
     });
   }
-  const plan = ai ? planFromAi(ai, lang) : planLocal(text, lang);
-  const corrected = ai ? ai.corrected : text;
+  const plan = ai ? planFromAi(ai, lang, text) : planLocal(text, lang);
+  // النص المعروض والمحفوظ: كلام المستخدم، إلا إذا التصحيح بنفس لغته وبنفس كلماته
+  const corrected = ai ? keepSpoken(ai.corrected, text) : text;
   const created: { type: "transaction" | "entry"; id: string; label: string }[] = [];
   // تفاصيل ما حُفظ لعرضها في بطاقة النتيجة
   const items: {
@@ -368,6 +378,32 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // "خلصت ...": منعلّم المهمة المفتوحة المقصودة. إذا ما وضحت أي وحدة، ما منخمّن ومنقلّه شو لسا مفتوح
+  const donePhrases = ai ? ai.done : saysDone(text) ? [text] : [];
+  const doneTexts: string[] = [];
+  let openLeft: string[] | null = null;
+  if (donePhrases.length) {
+    try {
+      const open = await prisma.entry.findMany({
+        where: { cycleId: cycle.id, kind: "task", done: false, dayIndex: { gte: day - 14 }, id: { notIn: entryIds } },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: { id: true, text: true },
+      });
+      const m = matchDone(donePhrases, open);
+      if (m.ids.length) {
+        await prisma.entry.updateMany({ where: { id: { in: m.ids }, cycleId: cycle.id }, data: { done: true } });
+        for (const id of m.ids) {
+          const t = open.find((o) => o.id === id);
+          if (t) doneTexts.push(t.text);
+        }
+      }
+      if (m.unclear) openLeft = open.filter((o) => !m.ids.includes(o.id)).slice(0, 3).map((o) => o.text);
+    } catch {
+      console.warn("[done] match failed");
+    }
+  }
+
   // الذاكرة التانية: سطر التذكير من التجارب السابقة (قبل الحفظ)، ثم حفظ الناس والأماكن الجديدة
   const recall = recallLines(`${corrected} ${raw ?? ""}`, known, life, lang, now);
   const touched = await saveLife(cycle.id, entryIds[0] ?? null, day, life, known);
@@ -398,12 +434,14 @@ export async function POST(req: NextRequest) {
     incomes: plan.transactions.filter((t) => t.kind === "income"),
     todaySpendAed,
     recall,
+    done: doneTexts,
+    openLeft,
   });
 
   return NextResponse.json({
     ok: true,
     created,
     reply,
-    result: { text: corrected, rawTranscript: raw, items, life: touched.length ? lifeNames : [] },
+    result: { text: corrected, rawTranscript: raw, items, life: touched.length ? lifeNames : [], done: doneTexts },
   });
 }

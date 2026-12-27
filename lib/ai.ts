@@ -24,12 +24,13 @@ export type AiItem = {
   /** "today" أو "tomorrow" إن ذُكر اليوم صراحة */
   day: "today" | "tomorrow" | null;
 };
-export type AiResult = { corrected: string; items: AiItem[] };
+export type AiResult = { corrected: string; items: AiItem[]; done: string[] };
 
 const SYSTEM_PROMPT = `You process one short daily-log sentence that a user typed or dictated.
 The sentence may be Arabic, English, or a mix. Speech recognition may have mis-heard words, so:
 - The input may be a raw speech-to-text transcript. Remove filler words and fix obvious recognition errors only where you are confident. Keep the user's language and meaning. Never add facts or details that are not in the sentence.
-- Keep the user's own words, dialect and first person ("لن أسافر", "بدي روح", "I'll go"). Never rewrite into third person ("لن يسافر") or into formal Arabic, and never translate: an Arabic sentence stays Arabic, an English one stays English.
+- Keep the user's own words, dialect and first person. Copy each item's text from the sentence word for word (you may only drop filler words like "يعني", "اه", "um"). Do not fix grammar, do not rephrase, do not turn spoken Syrian/Levantine into formal Arabic ("ما رح سافر" stays "ما رح سافر", never "لن يسافر" or "لن أسافر"), never write in third person, and never translate: an Arabic sentence stays Arabic, an English one stays English. "corrected" is the same sentence with only clear recognition errors fixed.
+- When the user says they already finished something ("خلصت الغسيل", "عملت التلفون للمورد", "I finished the report"), put what they finished in "done", in their words ("الغسيل"). If they only give a count ("خلصت مهمتين"), put the whole phrase. Do not create a task for something already finished.
 - Split the sentence into every item it contains. Do not repeat the same words as both a money item and a note.
 - A sentence that only states a money movement (e.g. "bought coffee for 25 AED") gives one expense or income item and NO note.
 - A sentence that only asks for something to do or a reminder (e.g. "remind me at 10", "call the supplier tomorrow") gives one task item and NO note.
@@ -57,7 +58,7 @@ const TOOL = {
           type: "object",
           properties: {
             type: { type: "string", enum: [...TYPES] },
-            text: { type: "string", description: "This item's own text, corrected." },
+            text: { type: "string", description: "This item's own text, copied from the user's words." },
             amount: { type: "number", description: "Money amount. Only for expense or income." },
             currency: { type: "string", description: "ISO 4217 code, only if stated or clearly implied." },
             category: { type: "string", enum: [...CATEGORIES] },
@@ -68,6 +69,12 @@ const TOOL = {
           },
           required: ["type", "text"],
         },
+      },
+      done: {
+        type: "array",
+        maxItems: 5,
+        items: { type: "string" },
+        description: "Things the user says they already finished, in their words. Empty if none.",
       },
     },
     required: ["corrected", "items"],
@@ -168,7 +175,10 @@ export function sanitize(input: unknown): AiResult | null {
     });
   }
 
-  if (!items.length) return null;
+  const done = Array.isArray(o.done)
+    ? o.done.map((d) => clean(d, 120)).filter((d): d is string => !!d).slice(0, 5)
+    : [];
+  if (!items.length && !done.length) return null;
   const corrected = clean(o.corrected, 2000) ?? items.map((i) => i.text).join(" ");
-  return { corrected, items };
+  return { corrected, items, done };
 }

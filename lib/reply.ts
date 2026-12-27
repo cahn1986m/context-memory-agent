@@ -14,6 +14,10 @@ export type ReplyInput = {
   todaySpendAed: number;
   /** سطور التذكير لحالها عن شخص أو مكان معروف انذكر ("آخر مرة مع أبو خالد: ...") */
   recall?: string[];
+  /** مهام علّمناها إنها خلصت ("خلصت ...") */
+  done?: string[];
+  /** قال "خلصت" بس ما وضح شو: المهام يلي لسا مفتوحة (حتى 3)، أو [] إذا ما في. null: ما في شي غامض */
+  openLeft?: string[] | null;
 };
 
 /** رقم للعرض: بلا كسور إن كان صحيحاً */
@@ -42,6 +46,18 @@ function countAr(n: number, one: string, two: string, many: string): string {
 export function buildReply(r: ReplyInput): string {
   const ar = r.lang === "ar";
   const parts: string[] = [];
+  const done = (r.done ?? []).filter(Boolean);
+  if (done.length === 1) parts.push(ar ? `علّمت "${done[0]}" إنها خلصت.` : `Marked "${done[0]}" as done.`);
+  else if (done.length > 1) parts.push(ar ? `علّمت ${countAr(done.length, "مهمة", "مهمتين", "مهام")} إنهن خلصوا.` : `Marked ${done.length} tasks as done.`);
+  if (r.openLeft) {
+    if (r.openLeft.length) {
+      const list = r.openLeft.join(ar ? "، " : ", ");
+      parts.push(ar ? `ما عرفت أي مهمة خلصت. لسا مفتوح: ${list}.` : `I couldn't tell which task you finished. Still open: ${list}.`);
+    } else if (!done.length) {
+      parts.push(ar ? "ما في مهام مفتوحة عندك." : "You have no open tasks.");
+    }
+  }
+  const handledDone = done.length > 0 || !!r.openLeft;
   const timed = r.tasks.filter((t) => t.when);
   const untimed = r.tasks.length - timed.length;
 
@@ -71,7 +87,7 @@ export function buildReply(r: ReplyInput): string {
   if (r.incomes.length) {
     parts.push(ar ? `سجّلت دخل ${sumOf(r.incomes, "ar")}.` : `Saved income of ${sumOf(r.incomes, "en")}.`);
   }
-  if (!r.tasks.length && !r.expenses.length && !r.incomes.length && r.notes) {
+  if (!r.tasks.length && !r.expenses.length && !r.incomes.length && r.notes && !handledDone) {
     parts.push(ar ? "سجّلت ملاحظتك." : "Saved your note.");
   }
   if (r.todaySpendAed > 0) {

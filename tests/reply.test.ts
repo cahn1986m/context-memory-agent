@@ -47,3 +47,13 @@ test("two tasks at the same time give one reminder line", () => {
   const ar = buildReply({ lang: "ar", tasks: [{ text: "a", when: "بكرا الساعة 10:00 الصبح" }, { text: "b", when: "بكرا الساعة 10:00 الصبح" }], notes: 0, expenses: [], incomes: [], todaySpendAed: 0 });
   assert.equal(ar, "رح ذكّرك بمهمتين بكرا الساعة 10:00 الصبح.");
 });
+
+test("done: ticked task is named, unclear lists open tasks", () => {
+  const base = { lang: "ar" as const, tasks: [], notes: 1, expenses: [], incomes: [], todaySpendAed: 0 };
+  assert.equal(buildReply({ ...base, done: ["فحص نظر"] }), 'علّمت "فحص نظر" إنها خلصت.');
+  assert.equal(
+    buildReply({ ...base, done: [], openLeft: ["تجهيز الغدا", "دفع 105"] }),
+    "ما عرفت أي مهمة خلصت. لسا مفتوح: تجهيز الغدا، دفع 105.",
+  );
+  assert.equal(buildReply({ ...base, openLeft: [] }), "ما في مهام مفتوحة عندك.");
+});
