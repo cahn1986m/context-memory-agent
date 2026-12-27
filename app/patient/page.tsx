@@ -58,8 +58,9 @@ type Tab = "today" | "log" | "people" | "ask";
 
 /** مهام المستخدم بالشكل الذي تفهمه دوال دورة اليوم */
 function planTasks(me: Me): PlanTask[] {
+  // خطة اليوم من مهام هالدورة بس (مهام الشهر الماضي بالديمو ما بتطلع فوق)
   return me.entries
-    .filter((e) => e.kind === "task")
+    .filter((e) => e.kind === "task" && e.dayIndex >= 1)
     .map((e) => ({
       id: e.id,
       text: e.text,
@@ -1310,7 +1311,7 @@ function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
 
   // الأقرب أولاً: حسب اليوم، ثم حسب وقت الإضافة
   const open = me.entries
-    .filter((e) => e.kind === "task" && !e.done && !hidden.has(e.id))
+    .filter((e) => e.kind === "task" && !e.done && e.dayIndex >= 1 && !hidden.has(e.id))
     .sort((a, b) => a.dayIndex - b.dayIndex || a.createdAt.localeCompare(b.createdAt));
 
   async function patch(id: string, body: Record<string, unknown>): Promise<boolean> {

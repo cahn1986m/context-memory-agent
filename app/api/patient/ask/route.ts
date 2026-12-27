@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
   // أسئلة المهام: شو باقي اليوم، من المهام نفسها
   if (intent.kind === "tasks") {
     const tasks = await prisma.entry.findMany({
-      where: { cycleId: cycle.id, kind: "task" },
+      where: { cycleId: cycle.id, kind: "task", dayIndex: { gte: 1 } },
       orderBy: { createdAt: "desc" },
       take: 300,
     });
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
   // "شو وعدت وما عملت؟": كل المهام المفتوحة، الأحدث أولاً، كل وحدة مرة
   if (intent.kind === "open") {
     const tasks = await prisma.entry.findMany({
-      where: { cycleId: cycle.id, kind: "task", done: false },
+      where: { cycleId: cycle.id, kind: "task", done: false, dayIndex: { gte: 1 } },
       orderBy: { createdAt: "desc" },
       take: 200,
     });
