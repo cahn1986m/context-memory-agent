@@ -385,9 +385,9 @@ export async function POST(req: NextRequest) {
   if (donePhrases.length) {
     try {
       const open = await prisma.entry.findMany({
-        where: { cycleId: cycle.id, kind: "task", done: false, dayIndex: { gte: day - 14 }, id: { notIn: entryIds } },
+        where: { cycleId: cycle.id, kind: "task", done: false, id: { notIn: entryIds } },
         orderBy: { createdAt: "desc" },
-        take: 40,
+        take: 60,
         select: { id: true, text: true },
       });
       const m = matchDone(donePhrases, open);
