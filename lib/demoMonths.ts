@@ -64,7 +64,6 @@ export async function seedDemoMonths(cycleId: string, startedAt: Date): Promise<
   };
 
   // الشهر الماضي: الأيام -29 لـ 0
-  const openPrev = new Set<string>();
   for (let day = -29; day <= 0; day++) {
     if (rand() < 0.15) continue;
     const n = 2 + Math.floor(rand() * 3);
@@ -76,10 +75,7 @@ export async function seedDemoMonths(cycleId: string, startedAt: Date): Promise<
       const mood = rand() < 0.5 ? "calm" : "positive";
       if (r < 0.55) {
         const text = PREV_TASKS[Math.floor(rand() * PREV_TASKS.length)];
-        // كل مهمة ما خلصت بتنحط مرة وحدة بس، حتى ما تتكرر بخطة اليوم
-        const done = rand() < 0.88 || openPrev.has(text);
-        if (!done) openPrev.add(text);
-        add(day, hour, text, "task", done, mood, marker);
+        add(day, hour, text, "task", rand() < 0.88, mood, marker);
       }
       else add(day, hour, PREV_NOTES[Math.floor(rand() * PREV_NOTES.length)], "note", false, mood, marker);
     }

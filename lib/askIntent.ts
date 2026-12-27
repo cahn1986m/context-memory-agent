@@ -195,7 +195,7 @@ export function openAnswer(lang: "ar" | "en", open: number): string {
     if (open === 0) return "كل شي قلت رح تعمله خلص.";
     if (open === 1) return "في شغلة وحدة قلت رح تعملها ولسا ما خلصت:";
     if (open === 2) return "في شغلتين قلت رح تعملهن ولسا ما خلصوا:";
-    return `في ${open} شغلات قلت رح تعملهن ولسا ما خلصوا:`;
+    return `في ${open} ${open <= 10 ? "شغلات" : "شغلة"} قلت رح تعملهن ولسا ما خلصوا:`;
   }
   if (open === 0) return "Everything you said you'd do is done.";
   return open === 1 ? "1 thing you said you'd do is still open:" : `${open} things you said you'd do are still open:`;

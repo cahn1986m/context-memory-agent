@@ -137,7 +137,30 @@ const TASK_VARIANTS: Record<string, string[]> = {
   "Team meeting with the manager on Thursday": ["Book a room for the team meeting", "Prepare notes for the manager"],
   "Prepare the client proposal for next week": ["Draft the quote for the new client", "Finish the client's price offer"],
   "Finish the project timeline this week": ["Update the project plan dates", "Share the timeline with the team"],
+  "Send the weekly update to the team": ["Write the weekly notes for the team", "Share the week's numbers with the team"],
+  "Book the car service": ["Call the garage about the car", "Check the car's tyres"],
+  "Pay the electricity bill": ["Pay the water bill", "Pay the internet bill"],
+  "Call the supplier about the delivery": ["Ask the supplier when the boxes arrive", "Confirm the delivery date"],
+  "Buy a birthday gift for Sara": ["Order the cake for Sara's birthday", "Buy a card for Sara"],
+  "Renew the gym membership": ["Book a session with the trainer", "Pay the swimming club fee"],
+  "Prepare slides for Monday's meeting": ["Print the handouts for Monday", "Send the agenda for Monday"],
+  "Pick up the dry cleaning": ["Pick up the shoes from the repair shop", "Collect the parcel from the post office"],
 };
+
+const EXTRA_TASKS = [
+  "Return the library books",
+  "Fix the kitchen tap",
+  "Call the bank about the card",
+  "Buy new school shoes for the kids",
+  "Clean the car",
+  "Reply to the landlord's email",
+  "Back up the phone photos",
+  "Change the AC filter",
+  "Book the kids' dentist visit",
+  "Send the photos to the family group",
+  "Order printer ink",
+  "Pay the parking fine",
+];
 
 async function varyOpenDuplicates(cycleId: string): Promise<void> {
   const open = await prisma.entry.findMany({
@@ -146,11 +169,12 @@ async function varyOpenDuplicates(cycleId: string): Promise<void> {
     select: { id: true, text: true },
   });
   const seen = new Map<string, number>();
+  let extra = 0;
   for (const e of open) {
     const n = seen.get(e.text) ?? 0;
     seen.set(e.text, n + 1);
     if (n === 0) continue;
-    const alt = TASK_VARIANTS[e.text]?.[n - 1];
+    const alt = TASK_VARIANTS[e.text]?.[n - 1] ?? EXTRA_TASKS[extra++];
     if (alt) await prisma.entry.update({ where: { id: e.id }, data: { text: alt } });
   }
 }
