@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     where: access.full ? {} : { isDemo: true, code: { in: access.demoCodes } },
     orderBy: { createdAt: "desc" },
     take: 100,
-    include: { _count: { select: { checkIns: true, entries: true } } },
+    include: { _count: { select: { checkIns: true, entries: { where: { dayIndex: { gte: 1 } } } } } },
   });
   return NextResponse.json({
     access: access.full ? "full" : "demo",

@@ -9,9 +9,10 @@ export async function POST(req: NextRequest) {
   if (cycle.status !== "active") return NextResponse.json({ error: "errCycleClosed" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
-  const sleep = Number(body.sleep);
+  // سؤال النوم انشال من الواجهة: النوم بينحسب من الصوت. 0 = ما في جواب نوم
+  const sleep = [1, 2, 3].includes(Number(body.sleep)) ? Number(body.sleep) : 0;
   const pressure = Number(body.pressure);
-  if (![1, 2, 3].includes(sleep) || ![1, 2, 3].includes(pressure)) {
+  if (![1, 2, 3].includes(pressure)) {
     return NextResponse.json({ error: "errBadValues" }, { status: 400 });
   }
 

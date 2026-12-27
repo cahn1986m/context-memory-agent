@@ -5,6 +5,7 @@ import { extractContext } from "./context";
 import { generateDemoData, addDemoVoice, seededRandom, DEMO_SEED, DEMO_CUT_SEED, DEMO_VOICE_SEED } from "./simulateData";
 import { buildClinical, isCoherentDecline } from "./clinical";
 import { seedDemoLife } from "./demoLife";
+import { seedDemoMonths } from "./demoMonths";
 
 // بذرة مستقلة لعلامات الضغط والمزاج بالكلام، فما تتغير بقية أرقام الديمو
 const DEMO_MOOD_SEED = 4242;
@@ -121,6 +122,8 @@ export async function simulateCycle(cycleId: string, startDaysAgo = CYCLE_DAYS -
 
   // ذاكرتك التانية: شهرين من الناس والأماكن (ملفات مكتوبة مباشرة، ما بتغيّر أرقام تقرير الطبيب)
   const life = await seedDemoLife(cycleId, startedAt);
+  // شهر قبل الدورة + ملاحظات النوم بالصوت + قصص الضغط: للتقرير الشهري (هالشهر مقابل الماضي)
+  await seedDemoMonths(cycleId, startedAt);
 
   return { days: CYCLE_DAYS, entries: entries.length, transactions: data.transactions.length, life };
 }

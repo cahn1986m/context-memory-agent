@@ -104,6 +104,12 @@ async function transcribeAudio(
 const LangCtx = createContext<Lang>("en");
 
 /** الترجمة والتنسيق داخل المكونات الفرعية */
+/** "اليوم 5" ضمن الدورة، والتاريخ لملاحظة أقدم من الدورة */
+function dayTag(lang: Lang, tt: (k: Key, v?: Record<string, string | number>) => string, day: number, createdAt?: string | null): string {
+  if (day >= 1 || !createdAt) return tt("dayLabel", { day });
+  return new Date(createdAt).toLocaleDateString(lang === "ar" ? "ar" : "en-US", { day: "numeric", month: "short" });
+}
+
 function useT() {
   const lang = useContext(LangCtx);
   const tt = (key: Key, vars?: Record<string, string | number>) => t(lang, key, vars);
@@ -540,54 +546,21 @@ function HomeTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
-/** "طمّني على ذاكرتي": زر صغير بآخر الصفحة، بيبعت نمط الذاكرة للطبيب بلا أي كلمة من الملاحظات */
-function CheckMemoryCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
+/** ملخّص الشهر: بدل زر "طمّني على ذاكرتي". تقريرك إنت، وتقرير مختصك (أنماط بس، كله أو ولا شي) */
+function CheckMemoryCard({ me }: { me: Me; onSaved: () => void }) {
   const { lang, tt } = useT();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [sentAt, setSentAt] = useState<string | null>(me.sharedAt);
-  useEffect(() => setSentAt(me.sharedAt), [me.sharedAt]);
-
-  async function send() {
-    if (!window.confirm(tt("checkConfirm"))) return;
-    setBusy(true);
-    setErr(null);
-    const res = await fetch("/api/patient/share", { method: "POST" }).catch(() => null);
-    setBusy(false);
-    if (!res?.ok) {
-      setErr(tt("checkFailed"));
-      return;
-    }
-    const d = await res.json().catch(() => ({}));
-    setSentAt(typeof d.sharedAt === "string" ? d.sharedAt : new Date().toISOString());
-    onSaved();
-  }
-
-  const when = sentAt
-    ? new Date(sentAt).toLocaleString(lang === "ar" ? "ar" : "en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+  const when = me.sharedAt
+    ? new Date(me.sharedAt).toLocaleString(lang === "ar" ? "ar" : "en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
     : null;
   return (
     <section className="rounded-2xl border border-stone-200 bg-white/70 p-4 text-sm">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-stone-600">{tt("checkBody")}</p>
-        <button className="btn-ghost shrink-0 px-3 py-2 text-sm" onClick={send} disabled={busy}>
-          🩺 {tt("checkButton")}
-        </button>
+        <p className="text-stone-600">{tt("monthBody")}</p>
+        <a className="btn-ghost shrink-0 px-3 py-2 text-sm" href={`/patient/report${lang === "ar" ? "?lang=ar" : ""}`}>
+          📅 {tt("monthButton")}
+        </a>
       </div>
-      {when && (
-        <p className="mt-2 text-xs text-sage-700">
-          ✓ {tt("checkSent", { date: when })}
-          {me.demoCode && (
-            <>
-              {" · "}
-              <a className="underline underline-offset-2" href={`/doctor/report/${me.demoCode}?lang=${lang}`}>
-                {tt("checkSeeDoctor")}
-              </a>
-            </>
-          )}
-        </p>
-      )}
-      {err && <p className="mt-2 text-xs text-rose-700">{err}</p>}
+      {when && <p className="mt-2 text-xs text-sage-700">✓ {tt("monthSent", { date: when })}</p>}
     </section>
   );
 }
@@ -1125,20 +1098,14 @@ function SmartInput({
 
 function CheckInRow({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const { tt } = useT();
-  const [sleep, setSleep] = useState<number | null>(me.todayCheckIn?.sleep ?? null);
+  // سؤال النوم انشال: النوم بينحسب من الصوت ("فايت نام" بالليل و"هلق فقت" الصبح)
   const [pressure, setPressure] = useState<number | null>(me.todayCheckIn?.pressure ?? null);
 
-  async function save(next: { sleep: number | null; pressure: number | null }) {
-    if (next.sleep === null || next.pressure === null) return;
-    await fetch("/api/patient/checkin", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(next) });
+  async function save(next: number) {
+    await fetch("/api/patient/checkin", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ pressure: next }) });
     onSaved();
   }
 
-  const sleepOptions = [
-    { value: 3, label: tt("good") },
-    { value: 2, label: tt("fair") },
-    { value: 1, label: tt("poor") },
-  ];
   const pressureOptions = [
     { value: 1, label: tt("low") },
     { value: 2, label: tt("medium") },
@@ -1146,25 +1113,17 @@ function CheckInRow({ me, onSaved }: { me: Me; onSaved: () => void }) {
   ];
 
   return (
-    <section className="card grid grid-cols-1 gap-4 py-4 sm:grid-cols-2">
-      <MiniChoice
-        title={tt("sleepLastNight")}
-        options={sleepOptions}
-        value={sleep}
-        onPick={(v) => {
-          setSleep(v);
-          save({ sleep: v, pressure });
-        }}
-      />
+    <section className="card py-4">
       <MiniChoice
         title={tt("workPressureToday")}
         options={pressureOptions}
         value={pressure}
         onPick={(v) => {
           setPressure(v);
-          save({ sleep, pressure: v });
+          save(v);
         }}
       />
+      <p className="mt-2 text-xs text-stone-500">{tt("sleepFromVoice")}</p>
     </section>
   );
 }
@@ -1306,7 +1265,7 @@ function TxRow({ tx, onSaved }: { tx: Tx; onSaved: () => void }) {
 
 /** التذكيرات والمهام المفتوحة عبر الدورة: تعليم كمكتملة، أو تعديل، أو حذف. تظهر داخل التطبيق فقط */
 function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
-  const { tt } = useT();
+  const { tt, lang } = useT();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -1405,7 +1364,7 @@ function RemindersCard({ me, onSaved }: { me: Me; onSaved: () => void }) {
                   {e.timing && (
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">{e.timing}</span>
                   )}
-                  <span className="text-xs text-stone-400">{tt("dayLabel", { day: e.dayIndex })}</span>
+                  <span className="text-xs text-stone-400">{dayTag(lang, tt, e.dayIndex, e.createdAt)}</span>
                   <span className="ms-auto flex items-center gap-3">
                     <button
                       onClick={() => {
@@ -1632,7 +1591,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
                 <div>
                   <p className="text-ink">{x.note}</p>
                   <p className="text-xs text-stone-500">
-                    {tt("dayLabel", { day: x.dayIndex })} ·{" "}
+                    {dayTag(lang, tt, x.dayIndex, x.createdAt)} ·{" "}
                     {x.kind === "expense" ? tt("expense") : tt("incomeLabel")} · {catName(x.category, lang)}
                   </p>
                 </div>
@@ -1651,7 +1610,7 @@ function LogTab({ me, onSaved }: { me: Me; onSaved: () => void }) {
             <li key={e.id} className="card space-y-3">
               <div className="flex items-center justify-between text-xs text-stone-500">
                 <span>
-                  {tt("dayLabel", { day: e.dayIndex })} · {time(e.createdAt)}
+                  {dayTag(lang, tt, e.dayIndex, e.createdAt)} · {time(e.createdAt)}
                 </span>
                 <span>
                   {e.kind === "task"
@@ -1784,7 +1743,7 @@ function AskTab() {
           </div>
           {result.items.map((it) => (
             <div key={it.id ?? it.createdAt} className="rounded-xl bg-stone-50 px-4 py-3 text-sm">
-              <p className="mb-1 text-xs text-stone-500">{it.label ?? tt("dayLabel", { day: it.dayIndex })}</p>
+              <p className="mb-1 text-xs text-stone-500">{it.label ?? dayTag(lang, tt, it.dayIndex, it.createdAt)}</p>
               {it.text}
             </div>
           ))}

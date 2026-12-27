@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { readSentReport } from "@/lib/monthlyStore";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { buildReport, type GroupRow, type Report } from "@/lib/analytics";
@@ -65,7 +66,7 @@ type SpeechRow = { dayIndex: number; method: string; markers: MarkerNoText[]; mo
 async function loadSpeech(cycleId: string): Promise<SpeechRow[] | null> {
   try {
     const rows = await prisma.speechCheck.findMany({
-      where: { cycleId },
+      where: { cycleId, dayIndex: { gte: 1 } },
       orderBy: { createdAt: "asc" },
       select: { dayIndex: true, method: true, markers: true, mood: true },
     });
@@ -97,7 +98,7 @@ async function loadVoice(cycleId: string): Promise<VoiceRow[] | null> {
   try {
     return await prisma.voiceCheck.findMany({
       // القياس المعلّق (تفريغ بلا ملاحظة محفوظة) لا يدخل التقرير
-      where: { cycleId, entryId: { not: null } },
+      where: { cycleId, entryId: { not: null }, dayIndex: { gte: 1 } },
       orderBy: { createdAt: "asc" },
       select: {
         dayIndex: true,
@@ -298,9 +299,9 @@ export default async function ReportPage({
   const cycle = await prisma.cycle.findUnique({
     where: { code },
     include: {
-      checkIns: { select: { dayIndex: true, sleep: true, pressure: true } },
-      entries: { select: { dayIndex: true, kind: true, done: true, source: true, createdAt: true } },
-      transactions: { select: { dayIndex: true, kind: true, createdAt: true } },
+      checkIns: { where: { dayIndex: { gte: 1 } }, select: { dayIndex: true, sleep: true, pressure: true } },
+      entries: { where: { dayIndex: { gte: 1 } }, select: { dayIndex: true, kind: true, done: true, source: true, createdAt: true } },
+      transactions: { where: { dayIndex: { gte: 1 } }, select: { dayIndex: true, kind: true, createdAt: true } },
       focusChecks: { select: { dayIndex: true, avgReactionMs: true, variabilityMs: true, falseStarts: true } },
       planActivities: { select: { dayIndex: true, module: true } },
     },
@@ -314,6 +315,8 @@ export default async function ReportPage({
   if (!canSeeCycle(access, cycle)) return <DoctorGate needFull />;
 
   const r: Report = buildReport(cycle);
+  // تقرير الأنماط الشهري متل ما بعته المستخدم بالظبط (ثابت، بلا ولا كلمة من كلامه)
+  const sent = await readSentReport(cycle.id);
   const [speechRows, voiceRows] = await Promise.all([loadSpeech(cycle.id), loadVoice(cycle.id)]);
   const c = buildClinical({
     checkIns: cycle.checkIns,
@@ -424,7 +427,6 @@ export default async function ReportPage({
     legendAvg: tt("chartAvg"),
     dayLabel: tt("chartDay"),
   };
-  const sleepLabels = { 3: tt("sleepGood"), 2: tt("sleepFair"), 1: tt("sleepPoor") };
   const pressureLabels = { 1: tt("pressureLow"), 2: tt("pressureMedium"), 3: tt("pressureHigh") };
   const locale = lang === "ar" ? "ar" : "en-US";
 
@@ -464,6 +466,19 @@ export default async function ReportPage({
         )}
         <p className="text-xs text-stone-500">{tt("reportScope")}</p>
       </header>
+
+      {sent && (
+        <Card title={tt("monthlyFromUser")}>
+          <p className="text-xs text-stone-500">
+            {tt("monthlyFromUserNote", { date: new Date(sent.sentAt).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })}
+          </p>
+          <ul dir={sent.lang === "ar" ? "rtl" : "ltr"} className="list-disc space-y-1 ps-5 text-sm text-ink">
+            {sent.lines.map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {c.status === "ready" ? (
         <p
@@ -669,7 +684,6 @@ export default async function ReportPage({
       </Card>
 
       <Card title={tt("s5")}>
-        <GroupTable rows={r.bySleep} labels={sleepLabels} tt={tt} />
         <GroupTable rows={r.byPressure} labels={pressureLabels} tt={tt} />
         <p className="text-xs text-stone-500">{tt("s5Note")}</p>
       </Card>
