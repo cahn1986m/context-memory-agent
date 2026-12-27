@@ -161,6 +161,11 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
   const { current: c, previous: p } = m;
   const ar = lang === "ar";
   const lines: string[] = [];
+  // كل سطر عليه مصدره: "من ملاحظاتك" (أرقام مسجّلة) أو "استنتاج" (قراءة الذكاء لكلامك)
+  const add = (src: "notes" | "inferred", text: string) => {
+    const tag = src === "notes" ? (ar ? "من ملاحظاتك" : "From your notes") : ar ? "استنتاج" : "Inferred";
+    lines.push(`${tag} · ${text}`);
+  };
 
   // الإنجاز
   if (c.tasksCreated) {
@@ -172,15 +177,15 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
       d === "na"
         ? ""
         : dirWord(d, lang, ["، أكتر من الشهر الماضي", ", more than last month"], ["، أقل من الشهر الماضي", ", fewer than last month"], ["، متل الشهر الماضي", ", about the same as last month"]);
-    lines.push(`${base}${cmp}${d !== "na" && p.doneRate !== null ? (ar ? ` (${p.doneRate}%)` : ` (${p.doneRate}%)`) : ""}.`);
+    add("notes", `${base}${cmp}${d !== "na" && p.doneRate !== null ? (ar ? ` (${p.doneRate}%)` : ` (${p.doneRate}%)`) : ""}.`);
   }
 
   // المزاج والضغط
   {
     const d = compare(c.moodSignShare, p.moodSignShare, 2);
-    if (c.moodSignShare === null) lines.push(ar ? "المزاج والضغط: ما في كلام كفاية لنقيسه." : "Mood and stress: not enough speech to measure.");
+    if (c.moodSignShare === null) add("inferred", ar ? "المزاج والضغط: ما في كلام كفاية لنقيسه." : "Mood and stress: not enough speech to measure.");
     else
-      lines.push(
+      add("inferred", 
         dirWord(
           d,
           lang,
@@ -195,12 +200,12 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
   const tops = topTopics(c);
   if (tops.length) {
     const names = tops.map((t) => (ar ? TOPIC_AR[t] : TOPIC_EN[t])).join(ar ? " و" : " and ");
-    lines.push(ar ? `نوع الضغط الأكتر هالشهر: ${names}.` : `Main stress type this month: ${names}.`);
+    add("inferred", ar ? `نوع الضغط الأكتر هالشهر: ${names}.` : `Main stress type this month: ${names}.`);
   }
 
   // النوم من الصوت
   if (!c.sleep.enough) {
-    lines.push(
+    add("notes", 
       ar
         ? `النوم: ما في بيانات كفاية (${c.sleep.nights} ليالي فيها "فايت نام" و"فقت").`
         : `Sleep: not enough data (${c.sleep.nights} nights with both a bedtime and a wake-up note).`,
@@ -215,7 +220,7 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
       if (Math.abs(dh) >= 0.5) cmp += ar ? `، ${dh < 0 ? "أقل" : "أكتر"} بـ${Math.abs(dh)} ساعة من الشهر الماضي` : `, ${Math.abs(dh)} h ${dh < 0 ? "less" : "more"} than last month`;
       if (Math.abs(db) >= 30) cmp += ar ? `، والنوم ${db > 0 ? "أتأخر" : "أبكر"} بحوالي ${Math.round(Math.abs(db) / 15) * 15} دقيقة` : `, bedtime about ${Math.round(Math.abs(db) / 15) * 15} min ${db > 0 ? "later" : "earlier"}`;
     }
-    lines.push(
+    add("notes", 
       ar
         ? `النوم (من ${c.sleep.nights} ليلة): معدّل ${hoursText(hrs, lang)}، وبتنام حوالي ${bed}${cmp}.`
         : `Sleep (from ${c.sleep.nights} nights): about ${hoursText(hrs, lang)}, bedtime around ${bed}${cmp}.`,
@@ -230,19 +235,19 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
       d === "na"
         ? ar ? "انسجلت هالشهر" : "recorded this month"
         : dirWord(d, lang, ["أعلى من الشهر الماضي", "higher than last month"], ["أقل من الشهر الماضي", "lower than last month"], ["متل الشهر الماضي تقريباً", "about the same as last month"]);
-    lines.push(ar ? `المصاريف: ${level}، وأكترها على ${cats}.` : `Spending: ${level}, mostly on ${cats}.`);
+    add("notes", ar ? `المصاريف: ${level}، وأكترها على ${cats}.` : `Spending: ${level}, mostly on ${cats}.`);
   }
 
   // نمط الكلام والذاكرة (بلا تشخيص)
   {
     const d = compare(c.markerRate, p.markerRate, 1);
-    if (c.markerRate === null) lines.push(ar ? "نمط الكلام والذاكرة: ما في جمل كفاية لنقارن." : "Speech and memory pattern: not enough sentences to compare.");
+    if (c.markerRate === null) add("inferred", ar ? "نمط الكلام والذاكرة: ما في جمل كفاية لنقارن." : "Speech and memory pattern: not enough sentences to compare.");
     else
-      lines.push(
+      add("inferred", 
         dirWord(
           d,
           lang,
-          ["نمط الكلام والذاكرة: إشارات أكتر من الشهر الماضي، وهاد مش تشخيص.", "Speech and memory pattern: more signs than last month. This is not a diagnosis."],
+          ["نمط الكلام والذاكرة: إشارات أكتر من الشهر الماضي.", "Speech and memory pattern: more signs than last month."],
           ["نمط الكلام والذاكرة: إشارات أقل من الشهر الماضي.", "Speech and memory pattern: fewer signs than last month."],
           ["نمط الكلام والذاكرة: ثابت تقريباً.", "Speech and memory pattern: about stable."],
         ),
@@ -250,7 +255,7 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
   }
 
   // النشاط
-  lines.push(
+  add("notes", 
     ar
       ? `الأيام يلي سجّلت فيها: ${c.activeDays} من 30${p.activeDays ? ` (الشهر الماضي ${p.activeDays})` : ""}.`
       : `Days with notes: ${c.activeDays} of 30${p.activeDays ? ` (last month ${p.activeDays})` : ""}.`,
@@ -260,7 +265,7 @@ export function patternLines(m: Monthly, lang: Lang): string[] {
 
 /** تقرير المختص: أنماط بس. ممنوع فيه أي كلمة من كلام المستخدم أو أي اسم */
 export function specialistLines(m: Monthly, lang: Lang): string[] {
-  return patternLines(m, lang);
+  return [...patternLines(m, lang), lang === "ar" ? "هذا مو تشخيص." : "This is not a diagnosis."];
 }
 
 /** بصمة ثابتة لسطور التقرير: حتى ما ينبعت غير يلي شافه المستخدم بالظبط */

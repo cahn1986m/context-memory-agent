@@ -41,6 +41,12 @@ test("month vs month: sleep later and shorter, more stress, money topic", () => 
   assert.match(ar, /مادي/);
   assert.match(ar, /أتأخر/);
   assert.deepEqual(m.current.added.people, ["Majed"]);
+  // كل سطر عليه مصدره، والسطر الأخير "هذا مو تشخيص"
+  const lines = specialistLines(m, "ar");
+  assert.equal(lines[lines.length - 1], "هذا مو تشخيص.");
+  assert.ok(lines.slice(0, -1).every((l) => l.startsWith("من ملاحظاتك · ") || l.startsWith("استنتاج · ")));
+  assert.ok(lines.some((l) => l.startsWith("استنتاج · علامات الضغط")));
+  assert.ok(lines.some((l) => l.startsWith("من ملاحظاتك · المهام")));
 });
 
 test("specialist lines carry no user words or names", () => {
