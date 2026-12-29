@@ -12,7 +12,7 @@ import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSent
 import { deleteAfterMeasure } from "@/lib/audioRetention";
 import { purgeExpiredClips } from "@/lib/audioPurge";
 import { parseRemindAt, remindFromClock, remindOnDay, formatRemind } from "@/lib/remindTime";
-import { isPlannedPayment, plannedTaskText } from "@/lib/plannedPay";
+import { isPlannedPayment, itemPlanned, plannedTaskText } from "@/lib/plannedPay";
 import { buildReply } from "@/lib/reply";
 import { uaeDayStart } from "@/lib/day";
 import { extractLife, LIFE_MODEL, type LifeExtract } from "@/lib/lifeAi";
@@ -85,11 +85,10 @@ function planFromAi(raw: AiResult, lang: "ar" | "en", original: string): Plan {
   const ai: AiResult = { ...raw, corrected: keepSpoken(raw.corrected, original), items };
   // نصوص الحركات والمهام: أي ملاحظة تكرّرها لا تُنشأ
   const anchors = ai.items.filter((i) => i.type !== "note").map((i) => i.text);
-  // الجملة كلها دفعة قادمة (وما فيها "دفعت"): كل مصروف فيها مخطط له
-  const sentencePlanned = isPlannedPayment(ai.corrected);
   for (const it of ai.items) {
     // دفعة قادمة ("بكرا بدي ادفع الإيجار 2000"): مهمة بتذكير بيومها والمبلغ بنصها، وما بتنحسب مصروف إلا لما يقول "دفعت"
-    if (it.type === "expense" && it.amount !== null && (isPlannedPayment(it.text) || sentencePlanned)) {
+    // "عبيت بنزين 85" بنفس الملاحظة مع "بدي ادفع للمصلح 140": يلي صار مصروف، ويلي لقدّام مهمة
+    if (it.type === "expense" && it.amount !== null && itemPlanned(it.text, ai.corrected)) {
       const ctx = extractContext(it.text);
       entries.push({
         kind: "task",

@@ -9,7 +9,7 @@ export type EntryDraft = { kind: "task" | "note"; text: string };
 export type Classification = { transaction: TxDraft | null; entry: EntryDraft | null };
 
 // الكلمات المفتاحية (تُطبَّع قبل المقارنة). الإنجليزية تُقارَن كأجزاء كلمات
-const EXPENSE_WORDS = ["صرفت", "دفعت", "اشتريت", "شريت", "مصروف", "فاتورة", "دفع", "كلفني", "spent", "paid", "bought", "buy", "expense", "bill", "cost", "charged", "purchase"];
+const EXPENSE_WORDS = ["صرفت", "دفعت", "اشتريت", "شريت", "مصروف", "فاتورة", "دفع", "كلفني", "عبيت", "عبينا", "عبأت", "شحنت", "حطيت بنزين", "filled up", "topped up", "recharged", "spent", "paid", "bought", "buy", "expense", "bill", "cost", "charged", "purchase"];
 const INCOME_WORDS = ["قبضت", "استلمت", "استلم", "راتب", "بعت", "ربحت", "دخل", "حولولي", "received", "earned", "got paid", "salary", "income", "sold", "revenue", "deposit", "bonus"];
 const TASK_WORDS = [
   "لازم", "مهمة", "أنجز", "انجز", "اتصل", "أرسل", "ارسل", "تذكير", "تذكرني", "موعد", "اجتماع", "أحضر", "احضر", "أراجع", "راجع",
@@ -19,7 +19,7 @@ const TASK_WORDS = [
 const CATEGORY_MAP: [string, string[]][] = [
   ["food", ["طعام", "أكل", "اكل", "مطعم", "غداء", "عشاء", "فطور", "قهوة", "كافيه", "بقالة", "food", "coffee", "lunch", "dinner", "breakfast", "restaurant", "grocer", "cafe", "snack"]],
   ["transport", ["مواصلات", "تاكسي", "أوبر", "اوبر", "بنزين", "وقود", "موقف", "مترو", "باص", "taxi", "uber", "fuel", "gas", "petrol", "bus", "metro", "parking", "transport"]],
-  ["bills", ["فاتورة", "فواتير", "كهرباء", "انترنت", "إنترنت", "هاتف", "جوال", "bill", "electric", "internet", "phone", "rent", "water bill"]],
+  ["bills", ["فاتورة", "فواتير", "كهرباء", "انترنت", "إنترنت", "هاتف", "جوال", "رصيد", "تعبئة رصيد", "credit", "top up", "bill", "electric", "internet", "phone", "rent", "water bill"]],
   ["health", ["دواء", "صيدلية", "دكتور", "عيادة", "مستشفى", "علاج", "pharmacy", "medicine", "doctor", "clinic", "hospital", "health"]],
   ["shopping", ["ملابس", "تسوق", "حذاء", "هدية", "clothes", "shoes", "shopping", "gift", "store"]],
 ];
