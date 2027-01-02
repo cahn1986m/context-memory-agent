@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { errText, t } from "@/lib/i18n";
+import { errText, t, type Key } from "@/lib/i18n";
 import { VoiceButton } from "@/components/VoiceButton";
 import { AmbientFace, type CompanionMood } from "./AmbientFace";
 import type { CaptureResponse, Lang, TranscribeOk } from "./types";
@@ -140,17 +140,28 @@ export function CaptureCard({
 
   const isBusy = mood === "saving" || mood === "transcribing";
 
+  const captionKey: Key =
+    mood === "listening"
+      ? "faceListeningHint"
+      : mood === "transcribing"
+        ? "companionTranscribing"
+        : mood === "saving"
+          ? "companionSaving"
+          : mood === "done"
+            ? "companionDone"
+            : mood === "error"
+              ? "companionError"
+              : "tapToRecord";
+
   return (
     <section className="card space-y-3">
       {planTomorrow ? (
-        <p className="text-sm font-semibold text-violet">
+        <p className="text-center text-sm font-semibold text-violet">
           {t(lang, "capturePlanTomorrowTitle")}
         </p>
       ) : null}
 
-      <AmbientFace lang={lang} mood={mood} />
-
-      <form onSubmit={handleTextSubmit} className="flex items-center gap-2">
+      <div className="flex flex-col items-center pt-1">
         <VoiceButton
           lang={lang}
           busy={isBusy}
@@ -158,9 +169,21 @@ export function CaptureCard({
             setError(null);
             setMood("listening");
           }}
+          onFail={() => setMood("error")}
           onAudio={handleVoiceAudio}
+          face={() => <AmbientFace mood={mood} />}
         />
+        <p
+          aria-live="polite"
+          className={`mt-1 text-center text-sm font-medium ${
+            mood === "error" ? "text-amber" : "text-navy/75"
+          }`}
+        >
+          {t(lang, captionKey)}
+        </p>
+      </div>
 
+      <form onSubmit={handleTextSubmit} className="flex items-center gap-2">
         <input
           type="text"
           value={text}
@@ -170,21 +193,21 @@ export function CaptureCard({
               ? t(lang, "capturePlaceholderTomorrow")
               : t(lang, "capturePlaceholderToday")
           }
-          className="input flex-1"
+          className="input flex-1 py-2 text-sm"
           maxLength={2000}
         />
 
         <button
           type="submit"
           disabled={text.trim().length < 2 || isBusy}
-          className="btn-primary shrink-0 px-3.5"
+          className="btn-primary shrink-0 px-3 py-2 text-sm"
         >
           {t(lang, "save")}
         </button>
       </form>
 
       {error ? (
-        <p role="alert" className="text-xs text-amber">
+        <p role="alert" className="text-center text-xs text-amber">
           {error}
         </p>
       ) : null}

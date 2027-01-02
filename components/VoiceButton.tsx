@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { t, type Lang } from "@/lib/i18n";
 
 type Props = {
@@ -13,6 +13,10 @@ type Props = {
   big?: boolean;
   /** أثناء التفريغ: الزر الكبير يعرض أنه يعمل ولا يُضغط */
   busy?: boolean;
+  /** يُستدعى إذا فشل فتح الميكروفون */
+  onFail?: () => void;
+  /** شكل مخصّص للزر الكبير (مثلاً دوائر الوجه). يأخذ حالة الاستماع */
+  face?: (listening: boolean) => React.ReactNode;
 };
 
 function canRecordAudio(): boolean {
@@ -23,7 +27,7 @@ function canRecordAudio(): boolean {
  * زر التسجيل: يلتقط الصوت الفعلي فقط (MediaRecorder).
  * التفريغ يتم حصرياً عبر ElevenLabs من جهة الخادم، ولا يُستخدم أي تعرف صوتي في المتصفح.
  */
-export function VoiceButton({ lang, onAudio, onStart, big, busy }: Props) {
+export function VoiceButton({ lang, onAudio, onStart, big, busy, onFail, face }: Props) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +68,7 @@ export function VoiceButton({ lang, onAudio, onStart, big, busy }: Props) {
       setListening(true);
     } catch {
       setError(t(lang, "micUnavailable"));
+      onFail?.();
     }
   }
 
@@ -76,6 +81,24 @@ export function VoiceButton({ lang, onAudio, onStart, big, busy }: Props) {
 
   if (!supported) {
     return <p className="text-xs text-stone-500">{t(lang, "voiceUnsupported")}</p>;
+  }
+
+  if (face) {
+    return (
+      <div className="flex flex-col items-center gap-1">
+        <button
+          type="button"
+          onClick={listening ? stop : start}
+          disabled={busy && !listening}
+          aria-label={listening ? t(lang, "stopRecording") : t(lang, "voiceNote")}
+          aria-pressed={listening}
+          className="select-none rounded-full outline-none transition active:scale-95 focus-visible:ring-4 focus-visible:ring-turquoise/40 disabled:cursor-wait"
+        >
+          {face(listening)}
+        </button>
+        {error && <p className="text-center text-sm text-amber-700">{error}</p>}
+      </div>
+    );
   }
 
   if (big) {
