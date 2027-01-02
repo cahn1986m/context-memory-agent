@@ -49,6 +49,8 @@ export async function POST(req: NextRequest) {
       shown = all;
     }
     const items = shown.slice(0, 10).map((x) => ({
+      id: x.id,
+      type: "transaction" as const,
       dayIndex: x.dayIndex,
       text: txLine(x, lang),
       createdAt: x.createdAt.toISOString(),
@@ -67,6 +69,8 @@ export async function POST(req: NextRequest) {
     const tally = dayTally(tasks, now);
     const answer = tasksAnswer(lang, plan.length, tally.done);
     const items = plan.slice(0, 10).map((x) => ({
+      id: x.id,
+      type: "entry" as const,
       dayIndex: x.dayIndex,
       text: x.remindAt ? `${x.text} · ${formatRemind(x.remindAt, now, lang)}` : x.text,
       createdAt: x.createdAt.toISOString(),
@@ -89,6 +93,8 @@ export async function POST(req: NextRequest) {
       return true;
     });
     const items = open.slice(0, 10).map((x) => ({
+      id: x.id,
+      type: "entry" as const,
       dayIndex: x.dayIndex,
       text: x.remindAt ? `${x.text} · ${formatRemind(x.remindAt, now, lang)}` : x.text,
       createdAt: x.createdAt.toISOString(),
@@ -102,6 +108,7 @@ export async function POST(req: NextRequest) {
     const toItems = (xs: LifeItemLite[]) =>
       xs.map((it) => ({
         id: it.id,
+        type: "life" as const,
         dayIndex: 0,
         label: `${kindLabel(it.kind, lang)} · ${agoText(it.lastAt, now, lang)}`,
         text: itemLine(it, lang),
@@ -148,7 +155,13 @@ export async function POST(req: NextRequest) {
     .map((x) => x.e);
   // إذا لم تتطابق الكلمات لكن السؤال عن يوم محدد ("ماذا فعلت اليوم؟") نعرض ملاحظات ذلك اليوم
   const picked = byOverlap.length || wantDay === null ? byOverlap : entries.slice(0, 5);
-  const matches = picked.map((e) => ({ dayIndex: e.dayIndex, text: e.text, createdAt: e.createdAt.toISOString() }));
+  const matches = picked.map((e) => ({
+    id: e.id,
+    type: "entry" as const,
+    dayIndex: e.dayIndex,
+    text: e.text,
+    createdAt: e.createdAt.toISOString(),
+  }));
 
   const answer = matches.length ? t(lang, "askFound") : t(lang, "askNone");
 

@@ -36,6 +36,9 @@ export function knownList(items: LifeItemLite[]) {
   return items.slice(0, MAX_KNOWN).map((i) => ({ name: i.name, kind: i.kind, role: i.role }));
 }
 
+/** ملف انذكر بالجملة: للواجهة (اسم، نوع، جديد ولا لأ، الانطباع، ومين حكاله) */
+export type TouchedLife = { id: string; name: string; kind: string; isNew: boolean; sentiment: string; saidBy: string | null };
+
 /**
  * يحفظ يلي طلّعه Claude من الجملة: ملف جديد أو تجربة جديدة لملف موجود.
  * يرجّع أرقام الملفات يلي انذكرت (حتى نطلّع سطر التذكير).
@@ -47,8 +50,19 @@ export async function saveLife(
   found: LifeExtract | null,
   known: LifeItemLite[],
 ): Promise<string[]> {
+  return (await saveLifeDetailed(cycleId, entryId, dayIndex, found, known)).map((t) => t.id);
+}
+
+/** متل saveLife، بس بيرجّع تفاصيل كل ملف انذكر */
+export async function saveLifeDetailed(
+  cycleId: string,
+  entryId: string | null,
+  dayIndex: number,
+  found: LifeExtract | null,
+  known: LifeItemLite[],
+): Promise<TouchedLife[]> {
   if (!found?.items.length) return [];
-  const touched: string[] = [];
+  const touched: TouchedLife[] = [];
   const now = new Date();
   for (const f of found.items) {
     // "بدي جرّبه" بتخص المكان أو الخدمة، مش الشخص يلي حكى عنه
@@ -59,10 +73,12 @@ export async function saveLife(
       const fromIndex = f.known ? known[f.known - 1] : undefined;
       const key = fromIndex?.key ?? nameKey(f.name);
       if (key.length < 2) continue;
-      const existing =
+      const existing: { id: string; name: string; kind: string } | undefined =
         fromIndex ??
         known.find((k) => k.key === key) ??
-        (await prisma.lifeItem.findUnique({ where: { cycleId_key: { cycleId, key } } }).then((r) => (r ? { id: r.id } : undefined)));
+        (await prisma.lifeItem
+          .findUnique({ where: { cycleId_key: { cycleId, key } } })
+          .then((r) => (r ? { id: r.id, name: r.name, kind: r.kind } : undefined)));
       const itemId = existing
         ? existing.id
         : (
@@ -74,16 +90,24 @@ export async function saveLife(
         data: { cycleId, itemId, entryId, dayIndex, what: f.what, saidBy: f.saidBy, sentiment: f.sentiment },
       });
       const ms = await prisma.lifeMention.findMany({ where: { itemId }, select: { sentiment: true, createdAt: true } });
+      const sentiment = sentimentOf(ms);
       await prisma.lifeItem.update({
         where: { id: itemId },
         data: {
-          sentiment: sentimentOf(ms),
+          sentiment,
           lastAt: now,
           ...(f.role && existing ? { role: f.role } : {}),
           ...(f.wish === "want" ? { wish: true } : f.wish === "done" ? { wish: false } : {}),
         },
       });
-      touched.push(itemId);
+      touched.push({
+        id: itemId,
+        name: existing?.name ?? f.name,
+        kind: existing?.kind ?? f.kind,
+        isNew: !existing,
+        sentiment,
+        saidBy: f.saidBy ?? null,
+      });
     } catch {
       // ملف واحد فشل: الباقي بيكمل
     }

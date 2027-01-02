@@ -66,3 +66,16 @@ test("each item in one long note is judged by its own verb", () => {
   // جملة كلها لقدّام: البند بلا فعل بيضل مهمة
   assert.equal(itemPlanned("الإيجار 2000", "بكرا بدي ادفع الإيجار 2000"), true);
 });
+
+test("paying closes the planned payment task it matches (S6)", async () => {
+  const { matchDone } = await import("../lib/keepWords.ts");
+  const open = [
+    { id: "a", text: "ادفع للمصلح الجديد مية وأربعين درهم تكلفة النقل (140 درهم)" },
+    { id: "b", text: "ادفع الإيجار 2000 درهم" },
+    { id: "c", text: "اتصل بفادي" },
+  ].filter((o) => isPlannedPayment(o.text));
+  assert.deepEqual(open.map((o) => o.id), ["a", "b"]);
+  assert.equal(saysPaid("دفعت للمصلح 140 درهم"), true);
+  assert.deepEqual(matchDone(["دفعت للمصلح 140 درهم"], open).ids, ["a"]);
+  assert.deepEqual(matchDone(["دفعت 30 درهم قهوة"], open).ids, []);
+});

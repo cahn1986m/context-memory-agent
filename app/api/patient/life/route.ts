@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cycleFromRequest } from "@/lib/session";
 import { loadLife } from "@/lib/lifeStore";
 
-// ناسي وأماكني: ملفات المستخدم نفسه فقط. ما بتنبعت لحدا، والطبيب ما بيشوفها
+// ناسي وأماكني: ملفات المستخدم نفسه فقط. ما بتنبعت لحدا، والمختص ما بيشوفها
 export async function GET(req: NextRequest) {
   const cycle = await cycleFromRequest(req);
   if (!cycle) return NextResponse.json({ error: "errNotRegistered" }, { status: 401 });
@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
         saidBy: m.saidBy,
         sentiment: m.sentiment,
         createdAt: m.createdAt.toISOString(),
+        // الملاحظة الأصلية يلي انذكر فيها (إن وُجدت)
+        entryId: m.entryId ?? null,
       })),
     })),
   });

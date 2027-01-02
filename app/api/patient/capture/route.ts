@@ -12,11 +12,11 @@ import { detectMarkers, MARKER_MODEL, MAX_PRIOR, type MarkerCall, type PriorSent
 import { deleteAfterMeasure } from "@/lib/audioRetention";
 import { purgeExpiredClips } from "@/lib/audioPurge";
 import { parseRemindAt, remindFromClock, remindOnDay, formatRemind } from "@/lib/remindTime";
-import { isPlannedPayment, itemPlanned, plannedTaskText } from "@/lib/plannedPay";
+import { isPlannedPayment, itemPlanned, plannedTaskText, saysPaid } from "@/lib/plannedPay";
 import { buildReply } from "@/lib/reply";
 import { uaeDayStart } from "@/lib/day";
 import { extractLife, LIFE_MODEL, type LifeExtract } from "@/lib/lifeAi";
-import { loadLife, knownList, saveLife, recallLines } from "@/lib/lifeStore";
+import { loadLife, knownList, saveLifeDetailed, recallLines } from "@/lib/lifeStore";
 import { keepSpoken, saysDone, matchDone } from "@/lib/keepWords";
 
 export const maxDuration = 60;
@@ -241,6 +241,8 @@ export async function POST(req: NextRequest) {
     category: string | null;
     person: string | null;
     timing: string | null;
+    /** وقت تذكير المهمة (ISO)، أو null */
+    remindAt: string | null;
   }[] = [];
 
   // التسجيل الصوتي يحتاج ملاحظة يُربط بها: إن لم تكن هناك مهمة أو ملاحظة نُنشئ واحدة بالجملة المصحّحة
@@ -291,6 +293,7 @@ export async function POST(req: NextRequest) {
       category: null,
       person: e.person,
       timing: e.timing,
+      remindAt: remindAt ? remindAt.toISOString() : null,
     });
   }
 
@@ -357,6 +360,8 @@ export async function POST(req: NextRequest) {
         currency: t.currency,
         category: t.category,
         note: t.note,
+        // المصروف مربوط بملاحظته الأولى (إن وُجدت)
+        entryId: entryIds[0] ?? null,
       },
     });
     items.push({
@@ -369,6 +374,7 @@ export async function POST(req: NextRequest) {
       category: t.category,
       person: null,
       timing: null,
+      remindAt: null,
     });
     created.push({
       type: "transaction",
@@ -381,6 +387,7 @@ export async function POST(req: NextRequest) {
   const donePhrases = ai ? ai.done : saysDone(text) ? [text] : [];
   const doneTexts: string[] = [];
   let openLeft: string[] | null = null;
+  let openLeftItems: { id: string; text: string }[] | null = null;
   if (donePhrases.length) {
     try {
       const open = await prisma.entry.findMany({
@@ -397,15 +404,46 @@ export async function POST(req: NextRequest) {
           if (t) doneTexts.push(t.text);
         }
       }
-      if (m.unclear) openLeft = open.filter((o) => !m.ids.includes(o.id)).slice(0, 3).map((o) => o.text);
+      if (m.unclear) {
+        openLeftItems = open.filter((o) => !m.ids.includes(o.id)).slice(0, 3);
+        openLeft = openLeftItems.map((o) => o.text);
+      }
     } catch {
       console.warn("[done] match failed");
     }
   }
 
+  // "دفعت للمصلح 140": الدفعة المخطط لها (مهمة مفتوحة) بتتسكّر لحالها، والرد بيقول هيك
+  const paidExpenses = plan.transactions.filter((t) => t.kind === "expense" && saysPaid(t.note));
+  if (paidExpenses.length) {
+    try {
+      const openPay = (
+        await prisma.entry.findMany({
+          where: { cycleId: cycle.id, kind: "task", done: false, id: { notIn: entryIds } },
+          orderBy: { createdAt: "desc" },
+          take: 60,
+          select: { id: true, text: true },
+        })
+      ).filter((o) => isPlannedPayment(o.text));
+      const closed: string[] = [];
+      for (const t of paidExpenses) {
+        const m = matchDone([t.note], openPay.filter((o) => !closed.includes(o.id)));
+        if (!m.ids.length) continue;
+        await prisma.entry.updateMany({ where: { id: { in: m.ids }, cycleId: cycle.id }, data: { done: true } });
+        for (const id of m.ids) {
+          closed.push(id);
+          const o = openPay.find((x) => x.id === id);
+          if (o && !doneTexts.includes(o.text)) doneTexts.push(o.text);
+        }
+      }
+    } catch {
+      console.warn("[paid] match failed");
+    }
+  }
+
   // الذاكرة التانية: سطر التذكير من التجارب السابقة (قبل الحفظ)، ثم حفظ الناس والأماكن الجديدة
   const recall = recallLines(`${corrected} ${raw ?? ""}`, known, life, lang, now);
-  const touched = await saveLife(cycle.id, entryIds[0] ?? null, day, life, known);
+  const touched = await saveLifeDetailed(cycle.id, entryIds[0] ?? null, day, life, known);
   const lifeNames = (life?.items ?? []).map((f) => (f.known ? known[f.known - 1]?.name ?? f.name : f.name)).slice(0, 4);
 
   // الرد الفوري: شو انحفظ، ومتى التذكير، وكم صرف اليوم (بالدرهم، من بداية يوم الإمارات)
@@ -441,6 +479,16 @@ export async function POST(req: NextRequest) {
     ok: true,
     created,
     reply,
-    result: { text: corrected, rawTranscript: raw, items, life: touched.length ? lifeNames : [], done: doneTexts },
+    result: {
+      text: corrected,
+      rawTranscript: raw,
+      items,
+      life: touched.length ? lifeNames : [],
+      done: doneTexts,
+      // للواجهة: نفس المعلومات بشكل منظّم (الرد النصي بيضل متل ما هو)
+      recall,
+      openLeft: openLeftItems,
+      lifeItems: touched,
+    },
   });
 }
