@@ -65,11 +65,11 @@ function PatientPageInner() {
     const planParam = searchParams.get("plan");
     if (viewParam === "plan") {
       setTab("today");
-      router.replace("/patient");
+      router.replace("/user");
     } else if (planParam === "tomorrow") {
       setTab("today");
       setPlanTomorrow(true);
-      router.replace("/patient");
+      router.replace("/user");
     }
   }, [searchParams, router]);
 

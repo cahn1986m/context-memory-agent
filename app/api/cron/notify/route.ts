@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     reminders += await pushToCycle(e.cycleId, (lang) => ({
       title: lang === "ar" ? "تذكير" : "Reminder",
       body: e.text.slice(0, 140),
-      url: "/patient",
+      url: "/user",
       tag: `task-${e.id}`,
       important: true,
     }));
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
         const msg = await dayCycleMessage(c.id, kind, now);
         nudges += await pushToCycle(c.id, (lang) => ({
           ...msg(lang === "ar" ? "ar" : "en"),
-          url: kind === "evening" ? "/patient?plan=tomorrow" : "/patient?view=plan",
+          url: kind === "evening" ? "/user?plan=tomorrow" : "/user?view=plan",
           tag: kind,
         }));
         continue;
@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
         lang === "ar"
           ? "كيف يومك؟ سجّل ملاحظة قصيرة بصوتك."
           : "How's your day going? Record a short voice note.",
-      url: "/patient",
+      url: "/user",
       tag: "nudge",
     }));
   }

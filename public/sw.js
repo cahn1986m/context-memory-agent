@@ -26,14 +26,14 @@ self.addEventListener("push", (e) => {
       requireInteraction: !!d.important,
       renotify: !!d.tag,
       silent: false,
-      data: { url: d.url || "/patient" },
+      data: { url: d.url || "/user" },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "/patient";
+  const url = (e.notification.data && e.notification.data.url) || "/user";
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {

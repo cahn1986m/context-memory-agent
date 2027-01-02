@@ -13,7 +13,7 @@ interface MonthlyLinkCardProps {
 export function MonthlyLinkCard({ lang, sharedAt }: MonthlyLinkCardProps) {
   return (
     <Link
-      href={`/patient/report?lang=${lang}`}
+      href={`/user/report?lang=${lang}`}
       className="card flex items-center justify-between gap-3 transition-colors hover:bg-white"
     >
       <div className="min-w-0">

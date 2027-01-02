@@ -85,7 +85,7 @@ function MonthlyReportPageInner() {
       <div className="mx-auto w-full max-w-md space-y-4">
         <header className="flex items-center justify-between">
           <Link
-            href={`/patient?lang=${lang}`}
+            href={`/user?lang=${lang}`}
             className="text-sm font-medium text-stone-500 hover:text-navy"
           >
             {lang === "ar" ? "→" : "←"} {t(lang, "monthlyBack")}
@@ -238,7 +238,7 @@ function MonthlyReportPageInner() {
                       : t(lang, "monthlySend")}
                 </button>
                 <Link
-                  href={`/patient?lang=${lang}`}
+                  href={`/user?lang=${lang}`}
                   className="btn-ghost flex-1"
                 >
                   {t(lang, "monthlyNotNow")}

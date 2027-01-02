@@ -59,7 +59,7 @@ function EntryInner({ judge }: { judge: boolean }) {
         setStep(data.step);
         setResetAt(data.resetAt ?? null);
       } else if (res?.ok) {
-        router.push(`/patient?lang=${lang}`);
+        router.push(`/user?lang=${lang}`);
       } else {
         setError(errText(lang, data.error, "signInFailed"));
       }
@@ -103,7 +103,7 @@ function EntryInner({ judge }: { judge: boolean }) {
       setPin2("");
       return;
     }
-    router.push(`/patient?lang=${lang}`);
+    router.push(`/user?lang=${lang}`);
   }
 
   function backToCode() {
@@ -123,7 +123,7 @@ function EntryInner({ judge }: { judge: boolean }) {
       setError(tt("resetFailed"));
       return;
     }
-    router.push(`/patient?lang=${lang}`);
+    router.push(`/user?lang=${lang}`);
   }
 
   return (

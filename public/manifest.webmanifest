@@ -3,7 +3,7 @@
   "short_name": "Molahaza",
   "description": "Your daily voice notes. ملاحظاتك اليومية بصوتك.",
   "id": "/patient",
-  "start_url": "/patient",
+  "start_url": "/user",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

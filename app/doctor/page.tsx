@@ -348,7 +348,7 @@ function DoctorInner() {
             <p className="font-medium text-sage-700">{tt("demoReadyTitle")}</p>
             <p className="text-sm text-stone-600">{tt("demoReadyBody")}</p>
           </div>
-          <Link href={`/patient?lang=${lang}`} className="btn-primary">
+          <Link href={`/user?lang=${lang}`} className="btn-primary">
             {tt("openPatient")}
           </Link>
         </section>
